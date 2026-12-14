@@ -74,6 +74,20 @@ export class DatasetBusiness {
     }
 
 
+    /* Returns the given version of a dataset from T_DATASET_VERSION, or null if it doesn't exist. */
+    static async GetDatasetVersionRow(pool: Pool, DatasetId: number, DatasetVersion: number): Promise<DatasetVersionRow | null> {
+        const [versionRows] = await pool.query<DatasetVersionRow[]>(
+            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ? AND version = ?
+             LIMIT 1`,
+            [DatasetId, DatasetVersion]
+        );
+
+        return versionRows.length === 0 ? null : versionRows[0];
+    }
+
+
     /* Returns the latest T_DATASET_VERSION row (highest version) of each given dataset, keyed by dataset id.
     Datasets with no version are not in the map. */
     private static async GetLatestVersionByDatasetId(DatasetIds: number[]): Promise<Map<number, DatasetVersionRow>> {
@@ -109,20 +123,6 @@ export class DatasetBusiness {
         }
 
         return latestVersions;
-    }
-
-
-    /* Returns the given version of a dataset from T_DATASET_VERSION, or null if it doesn't exist. */
-    static async GetDatasetVersionRow(pool: Pool, DatasetId: number, DatasetVersion: number): Promise<DatasetVersionRow | null> {
-        const [versionRows] = await pool.query<DatasetVersionRow[]>(
-            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
-             FROM T_DATASET_VERSION
-             WHERE dataset_id = ? AND version = ?
-             LIMIT 1`,
-            [DatasetId, DatasetVersion]
-        );
-
-        return versionRows.length === 0 ? null : versionRows[0];
     }
 
 
@@ -274,19 +274,11 @@ export class DatasetBusiness {
         }
 
         // Reads version 1 of the dataset, which the upload creates
-        const [versionRows] = await pool.query<DatasetVersionRow[]>(
-            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
-             FROM T_DATASET_VERSION
-             WHERE dataset_id = ? AND version = 1
-             LIMIT 1`,
-            [dataset.id]
-        );
+        const version = await DatasetBusiness.GetDatasetVersionRow(pool, dataset.id, 1);
 
-        if (versionRows.length === 0) {
+        if (version === null) {
             return "Dataset upload had an issue. Please delete this unprocessed dataset and upload it again.";
         }
-
-        const version = versionRows[0];
 
         // Checks version 1 isn't queued or processed
         if (version.processing_status === DatasetProcessingStatus.IN_QUEUE

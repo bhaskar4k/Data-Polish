@@ -171,16 +171,17 @@ export class ProcessingBusiness {
                 );
             }
 
-            // Marks the dataset version PROCESSED with its row count and timings
+            // Marks the dataset version PROCESSED with its file size, row and column counts and timings (an unknown size keeps the current filesize)
             await connection.execute(
                 `UPDATE T_DATASET_VERSION
-                 SET row_count = ?,
+                 SET filesize = COALESCE(?, filesize),
+                     row_count = ?,
                      is_processed = ?,
                      processing_status = ?,
                      processing_completed_on = NOW(3),
                      processing_time = TIMESTAMPDIFF(MICROSECOND, processing_initiated_on, NOW(3)) DIV 1000
                  WHERE id = ?`,
-                [Metadata.rowCount, TrueFalse.True, DatasetProcessingStatus.PROCESSED, DatasetVersionId]
+                [IngestedFileSize, Metadata.rowCount, TrueFalse.True, DatasetProcessingStatus.PROCESSED, DatasetVersionId]
             );
 
             // Adds the parquet size to the user's used storage (skipped if the size is unknown or 0)

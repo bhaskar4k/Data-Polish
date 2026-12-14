@@ -51,6 +51,8 @@ export class ProcessingBusiness {
         const connection = await pool.getConnection();
 
         try {
+            await Logger.Info(`MarkDatasetProcessingStarted: marking dataset ${DatasetId} version row ${DatasetVersionId} as PROCESSING.`);
+
             await connection.beginTransaction();
 
             await connection.execute(
@@ -68,8 +70,11 @@ export class ProcessingBusiness {
             );
 
             await connection.commit();
+
+            await Logger.Info(`MarkDatasetProcessingStarted: dataset ${DatasetId} version row ${DatasetVersionId} marked as PROCESSING.`);
         } catch (error) {
             try { await connection.rollback(); } catch { /* ignore */ }
+            await Logger.Error(`MarkDatasetProcessingStarted: failed for dataset ${DatasetId} version row ${DatasetVersionId}.`, error);
             throw error;
         } finally {
             connection.release();
@@ -83,6 +88,8 @@ export class ProcessingBusiness {
         const connection = await pool.getConnection();
 
         try {
+            await Logger.Info(`MarkDatasetProcessingFailed: marking dataset ${DatasetId} version row ${DatasetVersionId} as FAILED.`);
+
             await connection.beginTransaction();
 
             await connection.execute(
@@ -102,8 +109,11 @@ export class ProcessingBusiness {
             );
 
             await connection.commit();
+
+            await Logger.Info(`MarkDatasetProcessingFailed: dataset ${DatasetId} version row ${DatasetVersionId} marked as FAILED.`);
         } catch (error) {
             try { await connection.rollback(); } catch { /* ignore */ }
+            await Logger.Error(`MarkDatasetProcessingFailed: failed for dataset ${DatasetId} version row ${DatasetVersionId}.`, error);
             throw error;
         } finally {
             connection.release();
@@ -124,6 +134,11 @@ export class ProcessingBusiness {
         const connection = await pool.getConnection();
 
         try {
+            await Logger.Info(
+                `PersistDatasetProcessingMetadata: saving ${Metadata.columnInfo.length} columns and ${Metadata.rowCount} rows for dataset ${DatasetId} version row ${DatasetVersionId}.`,
+                UserId
+            );
+
             await connection.beginTransaction();
 
             // Removes columns from an earlier run so a reprocess doesn't duplicate them
@@ -193,8 +208,11 @@ export class ProcessingBusiness {
             );
 
             await connection.commit();
+
+            await Logger.Info(`PersistDatasetProcessingMetadata: dataset ${DatasetId} version row ${DatasetVersionId} marked as PROCESSED.`, UserId);
         } catch (error) {
             await connection.rollback();
+            await Logger.Error(`PersistDatasetProcessingMetadata: failed for dataset ${DatasetId} version row ${DatasetVersionId}.`, error, UserId);
             throw error;
         } finally {
             connection.release();
@@ -206,8 +224,11 @@ export class ProcessingBusiness {
     On any error the version is marked FAILED. */
     static async ProcessDataset(DatasetId: number): Promise<void> {
         let datasetVersionId: number | null = null;
+        let userId: number | null = null;
 
         try {
+            await Logger.Info(`ProcessDataset: started for dataset ${DatasetId}.`);
+
             const pool = await ConnectionPool;
 
             // Loads the dataset row
@@ -222,12 +243,13 @@ export class ProcessingBusiness {
             }
 
             const dataset = rows[0];
+            userId = Number(dataset.created_by);
 
             // Loads version 1 of the dataset, which the upload creates
             const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, 1);
 
             if (datasetVersion === null) {
-                await Logger.Error(`Dataset ${DatasetId} has no version 1 while processing.`);
+                await Logger.Error(`Dataset ${DatasetId} has no version 1 while processing.`, undefined, userId);
                 return;
             }
 
@@ -237,6 +259,8 @@ export class ProcessingBusiness {
 
             const sourcePath = BuildRawFilePath(dataset.dataset_uid, dataset.extension);
             const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, 1);
+
+            await Logger.Info(`ProcessDataset: reading metadata of dataset ${DatasetId} from ${sourcePath}.`, userId);
 
             // Reads column metadata from the raw file
             const metadataResponse = await RunPython<DatafileMetadata>(
@@ -248,6 +272,11 @@ export class ProcessingBusiness {
             if (!metadataResponse.success || metadataResponse.data === null || metadataResponse.data === undefined) {
                 throw new Error(`Python returned error (GetFileMetadata): ${metadataResponse.message}`);
             }
+
+            await Logger.Info(
+                `ProcessDataset: metadata read for dataset ${DatasetId} (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns). Converting to ${targetPath}.`,
+                userId
+            );
 
             // Converts the raw file to parquet
             const conversionResponse = await RunPython<boolean>(
@@ -263,23 +292,26 @@ export class ProcessingBusiness {
             // Reads the parquet size (null skips the quota update)
             const ingestedFileSize = await SafeGetFileSize(targetPath, `Dataset ${DatasetId} ingested parquet`);
 
+            await Logger.Info(`ProcessDataset: dataset ${DatasetId} converted to parquet (${ingestedFileSize ?? "unknown"} bytes).`, userId);
+
             await ProcessingBusiness.PersistDatasetProcessingMetadata(
                 DatasetId,
                 datasetVersionId,
-                Number(dataset.created_by),
+                userId,
                 ingestedFileSize,
                 metadataResponse.data
             );
 
             await Logger.Info(
-                `Dataset ${DatasetId} processed (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, parquet at ${targetPath}).`
+                `Dataset ${DatasetId} processed (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, parquet at ${targetPath}).`,
+                userId
             );
         } catch (error) {
             // Marks the version FAILED only if it was found
             if (datasetVersionId !== null) {
                 await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId);
             }
-            await Logger.Error(`Dataset ${DatasetId} processing failed.`, error);
+            await Logger.Error(`Dataset ${DatasetId} processing failed.`, error, userId);
         }
     }
 }

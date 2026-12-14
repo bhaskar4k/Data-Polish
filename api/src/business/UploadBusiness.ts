@@ -63,9 +63,9 @@ export class UploadBusiness {
 
             const [insertResult] = await connection.execute<ResultSetHeader>(
                 `INSERT INTO T_DATASET
-                    (dataset_uid, filename, extension, filesize, status, created_by, initiated_on)
-                 VALUES (?, ?, ?, ?, ?, ?, NOW(3))`,
-                [uploadId, path.parse(FileName).name, extension, FileSize, FileUploadStatus.INIT, Number(UserId)]
+                    (dataset_uid, filename, extension, status, created_by, initiated_on)
+                 VALUES (?, ?, ?, ?, ?, NOW(3))`,
+                [uploadId, path.parse(FileName).name, extension, FileUploadStatus.INIT, Number(UserId)]
             );
 
             const [quotaResult] = await connection.execute<ResultSetHeader>(

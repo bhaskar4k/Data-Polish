@@ -61,10 +61,13 @@
     }
 
     @if (Dataset; as D) {
+    <h6 class="dataset-section-title">
+        <i class="bi bi-database me-2"></i>Dataset Info
+    </h6>
     <div class="app-detail-grid">
         <div class="app-detail-cell">
-            <div class="app-detail-label">File Size</div>
-            <div class="app-detail-value">{{ ReadableSize(D.fileSize) }}</div>
+            <div class="app-detail-label">Dataset ID</div>
+            <div class="app-detail-value app-detail-mono">{{ D.datasetUid }}</div>
         </div>
 
         <div class="app-detail-cell">
@@ -74,6 +77,41 @@
             </div>
         </div>
 
+        <div class="app-detail-cell">
+            <div class="app-detail-label">Upload Initiated On</div>
+            <div class="app-detail-value">{{ D.uploadInitiatedOn | date: DateFormat }}</div>
+        </div>
+
+        <div class="app-detail-cell">
+            <div class="app-detail-label">Upload Completed On</div>
+            <div class="app-detail-value">
+                {{ D.uploadCompletedOn ? (D.uploadCompletedOn | date: DateFormat) : '-' }}
+            </div>
+        </div>
+
+        <div class="app-detail-cell">
+            <div class="app-detail-label">Uploading Time</div>
+            <div class="app-detail-value">{{ D.uploadingTime === null ? '-' : Duration(D.uploadingTime) }}</div>
+        </div>
+
+        <div class="app-detail-cell">
+            <div class="app-detail-label">Uploaded On</div>
+            <div class="app-detail-value">{{ D.uploadedOn | date: DateFormat }}</div>
+        </div>
+
+        <div class="app-detail-cell">
+            <div class="app-detail-label">Modified On</div>
+            <div class="app-detail-value">{{ D.modifiedOn ? (D.modifiedOn | date: DateFormat) : '-' }}</div>
+        </div>
+    </div>
+
+    <h6 class="dataset-section-title mt-4">
+        <i class="bi bi-layers me-2"></i>Dataset Version Info
+        @if (SelectedVersion) {
+        <span class="dataset-section-version">· {{ SelectedVersion.text }}</span>
+        }
+    </h6>
+    <div class="app-detail-grid">
         <div class="app-detail-cell">
             <div class="app-detail-label">Is Processed</div>
             <div class="app-detail-value">
@@ -98,25 +136,13 @@
         </div>
 
         <div class="app-detail-cell">
+            <div class="app-detail-label">File Size</div>
+            <div class="app-detail-value">{{ ReadableSize(D.fileSize) }}</div>
+        </div>
+
+        <div class="app-detail-cell">
             <div class="app-detail-label">Column Count</div>
             <div class="app-detail-value">{{ D.isProcessed ? Columns.length.toLocaleString() : '-' }}</div>
-        </div>
-
-        <div class="app-detail-cell">
-            <div class="app-detail-label">Upload Initiated On</div>
-            <div class="app-detail-value">{{ D.uploadInitiatedOn | date: DateFormat }}</div>
-        </div>
-
-        <div class="app-detail-cell">
-            <div class="app-detail-label">Upload Completed On</div>
-            <div class="app-detail-value">
-                {{ D.uploadCompletedOn ? (D.uploadCompletedOn | date: DateFormat) : '-' }}
-            </div>
-        </div>
-
-        <div class="app-detail-cell">
-            <div class="app-detail-label">Uploading Time</div>
-            <div class="app-detail-value">{{ D.uploadingTime === null ? '-' : Duration(D.uploadingTime) }}</div>
         </div>
 
         <div class="app-detail-cell">
@@ -136,21 +162,6 @@
         <div class="app-detail-cell">
             <div class="app-detail-label">Processing Time</div>
             <div class="app-detail-value">{{ D.processingTime === null ? '-' : Duration(D.processingTime) }}</div>
-        </div>
-
-        <div class="app-detail-cell">
-            <div class="app-detail-label">Uploaded On</div>
-            <div class="app-detail-value">{{ D.uploadedOn | date: DateFormat }}</div>
-        </div>
-
-        <div class="app-detail-cell">
-            <div class="app-detail-label">Modified On</div>
-            <div class="app-detail-value">{{ D.modifiedOn ? (D.modifiedOn | date: DateFormat) : '-' }}</div>
-        </div>
-
-        <div class="app-detail-cell">
-            <div class="app-detail-label">Dataset ID</div>
-            <div class="app-detail-value app-detail-mono">{{ D.datasetUid }}</div>
         </div>
     </div>
     }

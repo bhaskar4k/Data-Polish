@@ -34,3 +34,21 @@
     font-size: 0.9rem;
     color: #9ca3af;
 }
+
+/* Heading above each details section (dataset info and dataset version info) */
+.dataset-section-title {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #9ca3af;
+}
+
+.dataset-section-version {
+    margin-left: 6px;
+    color: #60a5fa;
+    text-transform: none;
+}

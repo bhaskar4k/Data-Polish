@@ -1,7 +1,7 @@
 import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { QueueStatus } from "../entity/ProcessingEntity";
-import { DatasetRowForProcessing, DatafileMetadata, DatasetVersionRow } from "../entity/DatasetEntity";
+import { DatasetRowForProcessing, DatafileMetadata } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
 import { TrueFalse } from "../enum/CommonEnum";
@@ -224,20 +224,14 @@ export class ProcessingBusiness {
             const dataset = rows[0];
 
             // Loads version 1 of the dataset, which the upload creates
-            const [versionRows] = await pool.query<DatasetVersionRow[]>(
-                `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
-                 FROM T_DATASET_VERSION
-                 WHERE dataset_id = ? AND version = 1
-                 LIMIT 1`,
-                [DatasetId]
-            );
+            const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, 1);
 
-            if (versionRows.length === 0) {
+            if (datasetVersion === null) {
                 await Logger.Error(`Dataset ${DatasetId} has no version 1 while processing.`);
                 return;
             }
 
-            datasetVersionId = Number(versionRows[0].id);
+            datasetVersionId = Number(datasetVersion.id);
 
             await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId);
 

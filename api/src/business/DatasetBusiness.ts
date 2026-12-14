@@ -16,7 +16,7 @@ import { SafeGetFileSize } from "../util/FileUtil";
 import { ApplyIngestedSizeChange } from "../util/StorageAccountingUtil";
 import { Logger } from "../log/Logger";
 import { DatasetActionType } from "../enum/DatasetActionType";
-import { PoolConnection } from "mysql2/promise";
+import { Pool, PoolConnection } from "mysql2/promise";
 
 
 
@@ -109,6 +109,20 @@ export class DatasetBusiness {
         }
 
         return latestVersions;
+    }
+
+
+    /* Returns the given version of a dataset from T_DATASET_VERSION, or null if it doesn't exist. */
+    static async GetDatasetVersionRow(pool: Pool, DatasetId: number, DatasetVersion: number): Promise<DatasetVersionRow | null> {
+        const [versionRows] = await pool.query<DatasetVersionRow[]>(
+            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ? AND version = ?
+             LIMIT 1`,
+            [DatasetId, DatasetVersion]
+        );
+
+        return versionRows.length === 0 ? null : versionRows[0];
     }
 
 

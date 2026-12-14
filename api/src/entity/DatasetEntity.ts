@@ -38,8 +38,8 @@ export interface DatasetPage {
     pageSize: number;
 }
 
-// Processing status of a dataset's latest T_DATASET_VERSION row
 export interface DatasetVersionRow extends RowDataPacket {
+    id: number;
     dataset_id: number;
     is_processed: number;
     processing_status: number;

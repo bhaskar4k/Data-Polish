@@ -244,9 +244,9 @@ export class DatasetBusiness {
 
         const pool = await ConnectionPool;
 
-        // Checks the upload is complete and the dataset isn't queued or processed
+        // Checks the upload is complete
         const [rows] = await pool.query<DatasetOwnerRow[]>(
-            `SELECT id, created_by, status, processing_status
+            `SELECT id, created_by, status
              FROM T_DATASET
              WHERE dataset_uid = ?
              LIMIT 1`,
@@ -259,26 +259,42 @@ export class DatasetBusiness {
             return "Dataset upload is not completed yet.";
         }
 
-        if (dataset.processing_status === DatasetProcessingStatus.IN_QUEUE
-            || dataset.processing_status === DatasetProcessingStatus.PROCESSING) {
+        // Reads version 1 of the dataset, which the upload creates
+        const [versionRows] = await pool.query<DatasetVersionRow[]>(
+            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ? AND version = 1
+             LIMIT 1`,
+            [dataset.id]
+        );
+
+        if (versionRows.length === 0) {
+            return "Dataset upload had an issue. Please delete this unprocessed dataset and upload it again.";
+        }
+
+        const version = versionRows[0];
+
+        // Checks version 1 isn't queued or processed
+        if (version.processing_status === DatasetProcessingStatus.IN_QUEUE
+            || version.processing_status === DatasetProcessingStatus.PROCESSING) {
             return "Dataset is already queued or being processed.";
         }
 
-        if (dataset.processing_status === DatasetProcessingStatus.PROCESSED) {
+        if (version.processing_status === DatasetProcessingStatus.PROCESSED) {
             return "Dataset is already processed.";
         }
 
-        // Marks the dataset IN_QUEUE and adds a history row in one transaction
+        // Marks version 1 IN_QUEUE and adds a history row in one transaction
         const connection = await pool.getConnection();
         try {
             await connection.beginTransaction();
 
             await connection.execute(
-                `UPDATE T_DATASET
+                `UPDATE T_DATASET_VERSION
                  SET processing_status = ?, processing_initiated_on = NULL,
                      processing_completed_on = NULL, processing_time = NULL
                  WHERE id = ?`,
-                [DatasetProcessingStatus.IN_QUEUE, dataset.id]
+                [DatasetProcessingStatus.IN_QUEUE, version.id]
             );
 
             await this.InsertIntoDatasetHistory(

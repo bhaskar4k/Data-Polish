@@ -191,12 +191,9 @@ export class ProcessingBusiness {
                     [IngestedFileSize, UserId]
                 );
 
+                // Missing quota row: stops here so the catch below logs it and rolls back
                 if (quotaResult.affectedRows === 0) {
-                    // Missing quota row: logs it and continues
-                    await Logger.Info(
-                        `User ${UserId} has no T_USER_STORAGE row; ingested size not added to used_storage.`,
-                        String(UserId)
-                    );
+                    throw new Error(`User ${UserId} has no T_USER_STORAGE row; ingested size could not be added to used_storage.`);
                 }
             }
 

@@ -1,6 +1,7 @@
 import { RowDataPacket } from "mysql2";
 
 export interface DatasetRow extends RowDataPacket {
+    id: number;
     dataset_uid: string;
     filename: string;
     extension: string;
@@ -35,6 +36,14 @@ export interface DatasetPage {
     total: number;
     page: number;
     pageSize: number;
+}
+
+// Processing status of a dataset's latest T_DATASET_VERSION row
+export interface DatasetVersionRow extends RowDataPacket {
+    dataset_id: number;
+    is_processed: number;
+    processing_status: number;
+    processing_completed_on: Date | null;
 }
 
 export interface DatasetCountRow extends RowDataPacket {

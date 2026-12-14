@@ -1,10 +1,9 @@
 import fs from "fs";
-import path from "path";
-import { ResultSetHeader, RowDataPacket } from "mysql2";
+import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
-import { DatasetCountRow, DatasetPage, DatasetRow } from "../entity/DatasetEntity";
+import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow } from "../entity/DatasetEntity";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
 import { StatusLabels } from "../enum/FileUploadStatus";
 import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
@@ -74,6 +73,45 @@ export class DatasetBusiness {
         );
     }
 
+
+    /* Returns the latest T_DATASET_VERSION row (highest version) of each given dataset, keyed by dataset id.
+    Datasets with no version are not in the map. */
+    private static async GetLatestVersionByDatasetId(DatasetIds: number[]): Promise<Map<number, DatasetVersionRow>> {
+        const latestVersions = new Map<number, DatasetVersionRow>();
+
+        if (DatasetIds.length === 0) {
+            return latestVersions;
+        }
+
+        const pool = await ConnectionPool;
+
+        // Reads each dataset's highest version row
+        const [versionRows] = await pool.query<DatasetVersionRow[]>(
+            `SELECT dataset_id, is_processed, processing_status, processing_completed_on
+             FROM T_DATASET_VERSION
+             WHERE dataset_id IN (?)
+               AND (dataset_id, version) IN (
+                   SELECT dataset_id, MAX(version)
+                   FROM T_DATASET_VERSION
+                   WHERE dataset_id IN (?)
+                   GROUP BY dataset_id
+               )
+             ORDER BY id DESC`,
+            [DatasetIds, DatasetIds]
+        );
+
+        // Keeps the first row per dataset in case two rows share the same version
+        for (const versionRow of versionRows) {
+            const datasetId = Number(versionRow.dataset_id);
+            if (!latestVersions.has(datasetId)) {
+                latestVersions.set(datasetId, versionRow);
+            }
+        }
+
+        return latestVersions;
+    }
+
+
     /* Returns one page of the user's active datasets. */
     static async GetDatasets(UserId: number, Page: number, PageSize: number, Search: string = ""): Promise<DatasetPage> {
         return DatasetBusiness.GetDatasetsByActive(UserId, Page, PageSize, Search, TrueFalse.True);
@@ -101,7 +139,7 @@ export class DatasetBusiness {
 
             // Reads one page, with the auto-deletion time for deleted datasets
             const [rows] = await pool.query<DatasetRow[]>(
-                `SELECT T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
+                `SELECT T_DATASET.id, T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
                         T_DATASET.status, T_DATASET.created_on, T_DATASET.uploading_time,
                         T_DATASET.modified_on, T_DATASET.is_active,
                         T_DELETED_DATASET.auto_deletion_time
@@ -113,21 +151,28 @@ export class DatasetBusiness {
                 [...params, PageSize, (Page - 1) * PageSize]
             );
 
+            // Reads the latest version of each dataset on this page
+            const latestVersions = await DatasetBusiness.GetLatestVersionByDatasetId(rows.map((row) => Number(row.id)));
+
             return {
-                items: rows.map((row) => ({
-                    datasetUid: row.dataset_uid,
-                    fileName: row.filename,
-                    extension: row.extension,
-                    status: row.status,
-                    uploadedOn: row.created_on,
-                    uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
-                    isProcessed: false,
-                    processingStatus: DatasetProcessingStatus.NOT_INITIATED,
-                    processingCompletedOn: null,
-                    modifiedOn: row.modified_on,
-                    isActive: row.is_active === TrueFalse.True,
-                    autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time)
-                })),
+                items: rows.map((row) => {
+                    const version = latestVersions.get(Number(row.id));
+
+                    return {
+                        datasetUid: row.dataset_uid,
+                        fileName: row.filename,
+                        extension: row.extension,
+                        status: row.status,
+                        uploadedOn: row.created_on,
+                        uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
+                        isProcessed: version ? version.is_processed === TrueFalse.True : false,
+                        processingStatus: version ? version.processing_status : DatasetProcessingStatus.NOT_INITIATED,
+                        processingCompletedOn: version ? version.processing_completed_on : null,
+                        modifiedOn: row.modified_on,
+                        isActive: row.is_active === TrueFalse.True,
+                        autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time)
+                    };
+                }),
                 total: Number(countRows[0].total),
                 page: Page,
                 pageSize: PageSize
@@ -146,7 +191,7 @@ export class DatasetBusiness {
             const { where, params } = BuildWhere(UserId, "", TrueFalse.True);
 
             const [rows] = await pool.query<DatasetRow[]>(
-                `SELECT T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
+                `SELECT T_DATASET.id, T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
                         T_DATASET.status, T_DATASET.created_on, T_DATASET.uploading_time,
                         T_DATASET.modified_on, T_DATASET.is_active
                  FROM T_DATASET
@@ -155,20 +200,27 @@ export class DatasetBusiness {
                 params
             );
 
-            const items = rows.map((row) => ({
-                datasetUid: row.dataset_uid,
-                fileName: row.filename,
-                extension: row.extension,
-                status: row.status,
-                uploadedOn: row.created_on,
-                uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
-                isProcessed: false,
-                processingStatus: DatasetProcessingStatus.NOT_INITIATED,
-                processingCompletedOn: null,
-                modifiedOn: row.modified_on,
-                isActive: row.is_active === TrueFalse.True,
-                autoDeletionTime: null
-            }));
+            // Reads the latest version of each dataset
+            const latestVersions = await DatasetBusiness.GetLatestVersionByDatasetId(rows.map((row) => Number(row.id)));
+
+            const items = rows.map((row) => {
+                const version = latestVersions.get(Number(row.id));
+
+                return {
+                    datasetUid: row.dataset_uid,
+                    fileName: row.filename,
+                    extension: row.extension,
+                    status: row.status,
+                    uploadedOn: row.created_on,
+                    uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
+                    isProcessed: version ? version.is_processed === TrueFalse.True : false,
+                    processingStatus: version ? version.processing_status : DatasetProcessingStatus.NOT_INITIATED,
+                    processingCompletedOn: version ? version.processing_completed_on : null,
+                    modifiedOn: row.modified_on,
+                    isActive: row.is_active === TrueFalse.True,
+                    autoDeletionTime: null
+                };
+            });
 
             return {
                 items,

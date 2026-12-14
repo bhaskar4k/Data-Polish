@@ -6,7 +6,7 @@ import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
 import { TrueFalse } from "../enum/CommonEnum";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildRawFilePath, BuildIngestVersionedFilePath } from "../util/DatasetUtil";
+import { BuildRawFilePath, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetBusiness } from "./DatasetBusiness";
@@ -45,8 +45,8 @@ export class ProcessingBusiness {
     }
 
 
-    /* Marks the dataset version as PROCESSING and adds a history row in one transaction. */
-    static async MarkDatasetProcessingStarted(DatasetId: number, DatasetVersionId: number): Promise<void> {
+    /* Marks the dataset version as PROCESSING and adds a history row with DatasetHistoryMessage in one transaction. */
+    static async MarkDatasetProcessingStarted(DatasetId: number, DatasetVersionId: number, DatasetHistoryMessage: string): Promise<void> {
         const pool = await ConnectionPool;
         const connection = await pool.getConnection();
 
@@ -66,7 +66,7 @@ export class ProcessingBusiness {
                 connection,
                 DatasetId,
                 DatasetActionType.DATASET_PROCESSING_STARTED,
-                "Processing has been started."
+                DatasetHistoryMessage
             );
 
             await connection.commit();
@@ -82,8 +82,8 @@ export class ProcessingBusiness {
     }
 
 
-    /* Marks the dataset version as FAILED and adds a history row in one transaction. */
-    static async MarkDatasetProcessingFailed(DatasetId: number, DatasetVersionId: number): Promise<void> {
+    /* Marks the dataset version as FAILED and adds a history row with DatasetHistoryMessage in one transaction. */
+    static async MarkDatasetProcessingFailed(DatasetId: number, DatasetVersionId: number, DatasetHistoryMessage: string): Promise<void> {
         const pool = await ConnectionPool;
         const connection = await pool.getConnection();
 
@@ -105,7 +105,7 @@ export class ProcessingBusiness {
                 connection,
                 DatasetId,
                 DatasetActionType.DATASET_PROCESSING_FAILED,
-                "Processing has been failed."
+                DatasetHistoryMessage
             );
 
             await connection.commit();
@@ -122,13 +122,14 @@ export class ProcessingBusiness {
 
 
     /* Saves the columns and row count, marks the dataset version PROCESSED, adds the parquet size
-    to the user's used storage and adds a history row, all in one transaction. */
+    to the user's used storage and adds a history row with DatasetHistoryMessage, all in one transaction. */
     static async PersistDatasetProcessingMetadata(
         DatasetId: number,
         DatasetVersionId: number,
         UserId: number,
         IngestedFileSize: number | null,
-        Metadata: DatafileMetadata
+        Metadata: DatafileMetadata,
+        DatasetHistoryMessage: string
     ): Promise<void> {
         const pool = await ConnectionPool;
         const connection = await pool.getConnection();
@@ -201,7 +202,7 @@ export class ProcessingBusiness {
                 connection,
                 DatasetId,
                 DatasetActionType.DATASET_PROCESSING_COMPLETED,
-                "Dataset has been processed."
+                DatasetHistoryMessage
             );
 
             await connection.commit();
@@ -258,7 +259,7 @@ export class ProcessingBusiness {
 
             datasetVersionId = Number(datasetVersion.id);
 
-            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId);
+            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, "Processing has been started.");
 
             const sourcePath = BuildRawFilePath(dataset.dataset_uid, dataset.extension);
             const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, 1);
@@ -302,7 +303,8 @@ export class ProcessingBusiness {
                 datasetVersionId,
                 userId,
                 ingestedFileSize,
-                metadataResponse.data
+                metadataResponse.data,
+                "Dataset has been processed."
             );
 
             await Logger.Info(
@@ -312,7 +314,7 @@ export class ProcessingBusiness {
         } catch (error) {
             // Marks the version FAILED only if it was found
             if (datasetVersionId !== null) {
-                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId);
+                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId, "Processing has been failed.");
             }
             await Logger.Error(`Dataset ${DatasetId} processing failed.`, error, userId);
         }
@@ -330,6 +332,7 @@ export class ProcessingBusiness {
         const NewColumnName = String(Payload?.newColumnName ?? "");
         let datasetVersionId: number | null = null;
         let userId: number | null = null;
+        let versionLabel = "";
 
         try {
             await Logger.Info(`ProcessColumnRenaming: started for dataset ${DatasetId} version ${DatasetVersion}.`);
@@ -364,8 +367,9 @@ export class ProcessingBusiness {
             }
 
             datasetVersionId = Number(datasetVersion.id);
+            versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
 
-            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId);
+            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Column renaming has been started for ${versionLabel}.`);
 
             // Loads the source version the rename is based on
             const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, SourceDatasetVersion);
@@ -425,7 +429,8 @@ export class ProcessingBusiness {
                 datasetVersionId,
                 userId,
                 ingestedFileSize,
-                metadataResponse.data
+                metadataResponse.data,
+                `Renamed column [${oldName}] to [${NewColumnName}] as ${versionLabel}.`
             );
 
             await Logger.Info(
@@ -435,7 +440,7 @@ export class ProcessingBusiness {
         } catch (error) {
             // Marks the version FAILED only if it was found
             if (datasetVersionId !== null) {
-                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId);
+                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId, `Column renaming has been failed for ${versionLabel}.`);
             }
             await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column renaming failed.`, error, userId);
         }

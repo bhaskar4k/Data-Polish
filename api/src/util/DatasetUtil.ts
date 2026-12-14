@@ -46,6 +46,12 @@ export function BuildIngestFilePath(DatasetUid: string): string {
 }
 
 
+/* Returns the path of a dataset version's processed parquet file. */
+export function BuildIngestVersionedFilePath(DatasetUid: string, DatasetVersion: number): string {
+    return path.join(path.resolve(INGEST_UPLOAD_PATH!), DatasetUid, DatasetVersion.toString(), `${UploadedFileName}.parquet`);
+}
+
+
 /* Returns the temp folder for a user's generated download files of a dataset. */
 export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: string): string {
     return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "IngestedDataset");

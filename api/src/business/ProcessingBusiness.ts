@@ -1,12 +1,12 @@
 import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { QueueStatus } from "../entity/ProcessingEntity";
-import { DatasetRowForProcessing, DatafileMetadata } from "../entity/DatasetEntity";
+import { DatasetRowForProcessing, DatafileMetadata, DatasetVersionRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
 import { TrueFalse } from "../enum/CommonEnum";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildRawFilePath, BuildIngestFilePath } from "../util/DatasetUtil";
+import { BuildRawFilePath, BuildIngestVersionedFilePath } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetBusiness } from "./DatasetBusiness";
@@ -45,8 +45,8 @@ export class ProcessingBusiness {
     }
 
 
-    /* Marks the dataset as PROCESSING and adds a history row in one transaction. */
-    static async MarkDatasetProcessingStarted(DatasetId: number): Promise<void> {
+    /* Marks the dataset version as PROCESSING and adds a history row in one transaction. */
+    static async MarkDatasetProcessingStarted(DatasetId: number, DatasetVersionId: number): Promise<void> {
         const pool = await ConnectionPool;
         const connection = await pool.getConnection();
 
@@ -54,10 +54,10 @@ export class ProcessingBusiness {
             await connection.beginTransaction();
 
             await connection.execute(
-                `UPDATE T_DATASET
+                `UPDATE T_DATASET_VERSION
                  SET processing_status = ?, processing_initiated_on = NOW(3)
                  WHERE id = ?`,
-                [DatasetProcessingStatus.PROCESSING, DatasetId]
+                [DatasetProcessingStatus.PROCESSING, DatasetVersionId]
             );
 
             await DatasetBusiness.InsertIntoDatasetHistory(
@@ -77,8 +77,8 @@ export class ProcessingBusiness {
     }
 
 
-    /* Marks the dataset as FAILED and adds a history row in one transaction. */
-    static async MarkDatasetProcessingFailed(DatasetId: number): Promise<void> {
+    /* Marks the dataset version as FAILED and adds a history row in one transaction. */
+    static async MarkDatasetProcessingFailed(DatasetId: number, DatasetVersionId: number): Promise<void> {
         const pool = await ConnectionPool;
         const connection = await pool.getConnection();
 
@@ -86,12 +86,12 @@ export class ProcessingBusiness {
             await connection.beginTransaction();
 
             await connection.execute(
-                `UPDATE T_DATASET
+                `UPDATE T_DATASET_VERSION
                  SET processing_status = ?,
                      processing_completed_on = NOW(3),
                      processing_time = TIMESTAMPDIFF(MICROSECOND, processing_initiated_on, NOW(3)) DIV 1000
                  WHERE id = ?`,
-                [DatasetProcessingStatus.FAILED, DatasetId]
+                [DatasetProcessingStatus.FAILED, DatasetVersionId]
             );
 
             await DatasetBusiness.InsertIntoDatasetHistory(
@@ -111,10 +111,11 @@ export class ProcessingBusiness {
     }
 
 
-    /* Saves the columns and row count, marks the dataset PROCESSED, adds the parquet size
+    /* Saves the columns and row count, marks the dataset version PROCESSED, adds the parquet size
     to the user's used storage and adds a history row, all in one transaction. */
     static async PersistDatasetProcessingMetadata(
         DatasetId: number,
+        DatasetVersionId: number,
         UserId: number,
         IngestedFileSize: number | null,
         Metadata: DatafileMetadata
@@ -126,16 +127,20 @@ export class ProcessingBusiness {
             await connection.beginTransaction();
 
             // Removes columns from an earlier run so a reprocess doesn't duplicate them
-            await connection.execute(`DELETE FROM T_COLUMN WHERE dataset_id = ?`, [DatasetId]);
+            await connection.execute(
+                `DELETE FROM T_COLUMN WHERE dataset_id = ? AND dataset_version_id = ?`,
+                [DatasetId, DatasetVersionId]
+            );
 
             // Inserts all columns in one query
             if (Metadata.columnInfo.length > 0) {
-                const placeholders = Metadata.columnInfo.map(() => "(?, ?, ?, ?, ?, ?)").join(", ");
+                const placeholders = Metadata.columnInfo.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(", ");
                 const values: unknown[] = [];
 
                 for (const Column of Metadata.columnInfo) {
                     values.push(
                         DatasetId,
+                        DatasetVersionId,
                         Column.name,
                         Column.type,
                         Column.nullable ? TrueFalse.True : TrueFalse.False,
@@ -145,21 +150,21 @@ export class ProcessingBusiness {
                 }
 
                 await connection.query(
-                    `INSERT INTO T_COLUMN (dataset_id, column_name, type, nullable, unique_count, null_value_count) VALUES ${placeholders}`,
+                    `INSERT INTO T_COLUMN (dataset_id, dataset_version_id, column_name, type, nullable, unique_count, null_value_count) VALUES ${placeholders}`,
                     values
                 );
             }
 
-            // Marks the dataset PROCESSED with its row count and timings
+            // Marks the dataset version PROCESSED with its row count and timings
             await connection.execute(
-                `UPDATE T_DATASET
+                `UPDATE T_DATASET_VERSION
                  SET row_count = ?,
                      is_processed = ?,
                      processing_status = ?,
                      processing_completed_on = NOW(3),
                      processing_time = TIMESTAMPDIFF(MICROSECOND, processing_initiated_on, NOW(3)) DIV 1000
                  WHERE id = ?`,
-                [Metadata.rowCount, TrueFalse.True, DatasetProcessingStatus.PROCESSED, DatasetId]
+                [Metadata.rowCount, TrueFalse.True, DatasetProcessingStatus.PROCESSED, DatasetVersionId]
             );
 
             // Adds the parquet size to the user's used storage (skipped if the size is unknown or 0)
@@ -197,9 +202,11 @@ export class ProcessingBusiness {
     }
 
 
-    /* Processes one dataset: reads its metadata, converts it to parquet and saves the results.
-    On any error the dataset is marked FAILED. */
+    /* Processes version 1 of a dataset: reads its metadata, converts it to parquet and saves the results.
+    On any error the version is marked FAILED. */
     static async ProcessDataset(DatasetId: number): Promise<void> {
+        let datasetVersionId: number | null = null;
+
         try {
             const pool = await ConnectionPool;
 
@@ -216,10 +223,26 @@ export class ProcessingBusiness {
 
             const dataset = rows[0];
 
-            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId);
+            // Loads version 1 of the dataset, which the upload creates
+            const [versionRows] = await pool.query<DatasetVersionRow[]>(
+                `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
+                 FROM T_DATASET_VERSION
+                 WHERE dataset_id = ? AND version = 1
+                 LIMIT 1`,
+                [DatasetId]
+            );
+
+            if (versionRows.length === 0) {
+                await Logger.Error(`Dataset ${DatasetId} has no version 1 while processing.`);
+                return;
+            }
+
+            datasetVersionId = Number(versionRows[0].id);
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId);
 
             const sourcePath = BuildRawFilePath(dataset.dataset_uid, dataset.extension);
-            const targetPath = BuildIngestFilePath(dataset.dataset_uid);
+            const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, 1);
 
             // Reads column metadata from the raw file
             const metadataResponse = await RunPython<DatafileMetadata>(
@@ -248,6 +271,7 @@ export class ProcessingBusiness {
 
             await ProcessingBusiness.PersistDatasetProcessingMetadata(
                 DatasetId,
+                datasetVersionId,
                 Number(dataset.created_by),
                 ingestedFileSize,
                 metadataResponse.data
@@ -257,7 +281,10 @@ export class ProcessingBusiness {
                 `Dataset ${DatasetId} processed (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, parquet at ${targetPath}).`
             );
         } catch (error) {
-            await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId);
+            // Marks the version FAILED only if it was found
+            if (datasetVersionId !== null) {
+                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId);
+            }
             await Logger.Error(`Dataset ${DatasetId} processing failed.`, error);
         }
     }

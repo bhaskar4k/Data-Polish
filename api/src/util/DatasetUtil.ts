@@ -1,4 +1,5 @@
 import path from "path";
+import { Dropdown } from "../entity/CommonEntity";
 
 
 const RAW_UPLOAD_PATH = process.env.RAW_UPLOAD_PATH;
@@ -52,18 +53,18 @@ export function BuildIngestVersionedFilePath(DatasetUid: string, DatasetVersion:
 }
 
 
-/ * Returns the version label for a dataset version, e.g. "V-1". */
+/* Returns the version label for a dataset version, e.g. "V-1". */
 export function GenerateDatasetVersionLabel(DatasetVersion: number): string {
     return "V-" + DatasetVersion.toString();
 }
 
 
-/* Returns the version labels from V1 up to the given maximum version, e.g. ["V1", "V2"]. */
-export function GenerateDatasetVersionList(MaximumDatasetVersion: number): string[] {
-    const VersionArray: string[] = [];
+/* Returns dropdown items for versions 1 up to the given maximum version: id is the version number, text its label. */
+export function GenerateDatasetVersionList(MaximumDatasetVersion: number): Dropdown[] {
+    const VersionArray: Dropdown[] = [];
 
     for (let i = 1; i <= MaximumDatasetVersion; i++) {
-        VersionArray.push(GenerateDatasetVersionLabel(i));
+        VersionArray.push({ id: i, text: GenerateDatasetVersionLabel(i) });
     }
 
     return VersionArray;

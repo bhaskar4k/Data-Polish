@@ -26,6 +26,7 @@ export const Endpoints = {
         GetAllActive: "Dataset/GetAllActive",
         GetDeleted: "Dataset/GetDeleted",
         GetDetails: "Dataset/GetDetails",
+        GetDatasetVersionDropdownList: "Dataset/GetDatasetVersionDropdownList",
         Preview: "Dataset/Preview",
         PrepareDownloadIngestedDataset: "Dataset/PrepareDownloadIngestedDataset",
         DownloadIngestedDataset: "Dataset/DownloadIngestedDataset",

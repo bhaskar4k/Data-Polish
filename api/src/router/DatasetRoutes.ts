@@ -10,7 +10,7 @@ DatasetRouter.get("/GetAll", DatasetController.GetAll);
 DatasetRouter.get("/GetAllActive", DatasetController.GetAllActive);
 DatasetRouter.get("/GetDeleted", DatasetController.GetDeleted);
 DatasetRouter.get("/GetDetails/:datasetUid", DatasetController.GetDetails);
-DatasetRouter.get("/GetDatasetVersionList/:datasetUid", DatasetController.GetDatasetVersionList);
+DatasetRouter.get("/GetDatasetVersionDropdownList/:datasetUid", DatasetController.GetDatasetVersionDropdownList);
 DatasetRouter.get("/Preview/:datasetUid", DatasetController.Preview);
 DatasetRouter.get("/DownloadIngestedDataset/:datasetUid", DatasetController.DownloadIngestedDataset);
 DatasetRouter.get("/DownloadRawDataset/:datasetUid", DatasetController.DownloadRawDataset);

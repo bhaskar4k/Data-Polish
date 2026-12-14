@@ -137,10 +137,11 @@ export class DatasetController {
     }
 
 
-    /* Returns the dataset's version labels, from V1 up to its highest version. */
-    static async GetDatasetVersionList(req: Request, res: Response): Promise<void> {
+
+    /* Returns dropdown items for the dataset's versions, from version 1 up to its highest version. */
+    static async GetDatasetVersionDropdownList(req: Request, res: Response): Promise<void> {
         try {
-            await Logger.Info("GetDatasetVersionList -> Called", req.UserData?.id);
+            await Logger.Info("GetDatasetVersionDropdownList -> Called", req.UserData?.id);
 
             const datasetUid = String(req.params.datasetUid ?? "").trim();
 
@@ -151,7 +152,7 @@ export class DatasetController {
                 return;
             }
 
-            // Builds V1..Vn from the highest version (no versions gives an empty list)
+            // Builds one item per version up to the highest one (no versions gives an empty list)
             const maximumDatasetVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(datasetUid, null);
             const result = GenerateDatasetVersionList(maximumDatasetVersion ?? 0);
 
@@ -159,7 +160,7 @@ export class DatasetController {
                 new SuccessDto(result, "Dataset versions retrieved successfully.", HttpStatusCode.OK)
             );
         } catch (error) {
-            await Logger.Error("Get Dataset Version List Error", error, req.UserData?.id);
+            await Logger.Error("Get Dataset Version Dropdown List Error", error, req.UserData?.id);
 
             res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
                 new ErrorDto(null, "An unexpected error occurred while fetching the dataset versions.", HttpStatusCode.INTERNAL_SERVER_ERROR)

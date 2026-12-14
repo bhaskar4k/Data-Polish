@@ -22,13 +22,15 @@ import { EditColumnNameComponent, EditColumnNameDialogData, EditColumnNameDialog
 import { DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult } from '../../../page-components-shared/download-ingested-dataset/download-ingested-dataset.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { Dropdown } from '../../../models/common.model';
+import { DatasetVersionSelectionComponent } from '../../../page-components-shared/dataset-version-selection/dataset-version-selection.component';
 
 @Component({
   selector: 'app-view-dataset-info',
   imports: [
     CommonModule, DatePipe, RouterModule,
     MatTableModule, MatPaginatorModule, MatSortModule,
-    MatProgressSpinnerModule, MatTooltipModule
+    MatProgressSpinnerModule, MatTooltipModule, DatasetVersionSelectionComponent
   ],
   templateUrl: './view-dataset-info.component.html',
   styleUrl: './view-dataset-info.component.css'
@@ -50,6 +52,8 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   RenamingColumnIds = new Set<number>();
   DeletingColumnIds = new Set<number>();
   Downloading = false;
+  DatasetUid: string | null = null;
+  SelectedVersion: Dropdown | null = null;
 
   private readonly columnSearch$ = new Subject<string>();
   private routeSubscription?: Subscription;
@@ -117,7 +121,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.Load(uid);
+      this.DatasetUid = uid;
     });
   }
 
@@ -125,6 +129,20 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     this.routeSubscription?.unsubscribe();
     this.detailSubscription?.unsubscribe();
     this.searchSubscription?.unsubscribe();
+  }
+
+  // Loads the dataset details once a version is picked (id is the version number).
+  OnVersionChange(version: Dropdown | null): void {
+    this.SelectedVersion = version;
+
+    if (!version || !this.DatasetUid) {
+      this.Dataset = null;
+      this.Columns = [];
+      this.ColumnDataSource.data = [];
+      return;
+    }
+
+    this.Load(this.DatasetUid);
   }
 
   GetStatus(status: number): { label: string; color: string } {

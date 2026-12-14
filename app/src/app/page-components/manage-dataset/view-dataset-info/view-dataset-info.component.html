@@ -2,6 +2,27 @@
     <mat-spinner diameter="50"></mat-spinner>
 </div>
 
+<div class="card shadow-sm m-3 p-3" *ngIf="DatasetUid">
+    <div class="app-page-header">
+        <h4 class="app-page-title">
+            <i class="bi bi-layers-fill me-2 text-primary"></i>
+            Dataset Version
+        </h4>
+
+        <div class="app-page-actions">
+            <div class="dataset-version-select">
+                <app-dataset-version-selection [datasetUid]="DatasetUid" (versionChange)="OnVersionChange($event)">
+                </app-dataset-version-selection>
+            </div>
+
+            <button type="button" class="app-icon-button" matTooltip="Back to datasets" matTooltipPosition="above"
+                (click)="BackToList()">
+                <i class="bi bi-arrow-left"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
 <div class="card shadow-sm m-3 p-3" *ngIf="Dataset as D">
     <div class="app-page-header">
         <h4 class="app-page-title">

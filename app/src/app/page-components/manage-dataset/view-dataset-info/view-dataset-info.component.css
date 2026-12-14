@@ -1,10 +1,24 @@
+/* Long file names wrap instead of pushing the controls off screen */
+.dataset-info-title {
+    overflow-wrap: anywhere;
+}
+
+/* Label and dropdown on one line; the dropdown fills the rest of the col-md-4 cell */
+.dataset-version-select {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .dataset-version-label {
     font-size: 0.85rem;
     color: #9ca3af;
+    white-space: nowrap;
 }
 
-.dataset-version-select {
-    width: 140px;
+.dataset-version-dropdown {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 /* Makes the version dropdown the same 36px height as the icon buttons next to it */

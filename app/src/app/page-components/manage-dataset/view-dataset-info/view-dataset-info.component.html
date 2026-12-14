@@ -3,48 +3,56 @@
 </div>
 
 <div class="card shadow-sm m-3 p-3" *ngIf="DatasetUid">
-    <div class="app-page-header">
-        <h4 class="app-page-title">
-            @if (Dataset; as D) {
-            @let f = FileIcon(D.extension);
-            <i class="bi me-2" [class]="f.icon + ' ' + f.color"></i>
-            {{ D.fileName }}{{ D.extension }}
-            } @else {
-            <i class="bi bi-layers-fill me-2 text-primary"></i>
-            Dataset Details
-            }
-        </h4>
+    <div class="row g-2 align-items-center mb-3">
+        <div class="col-12 col-md">
+            <h4 class="app-page-title dataset-info-title">
+                @if (Dataset; as D) {
+                @let f = FileIcon(D.extension);
+                <i class="bi me-2" [class]="f.icon + ' ' + f.color"></i>
+                {{ D.fileName }}{{ D.extension }}
+                } @else {
+                <i class="bi bi-layers-fill me-2 text-primary"></i>
+                Dataset Details
+                }
+            </h4>
+        </div>
 
-        <div class="app-page-actions">
-            <span class="dataset-version-label">Version</span>
+        <div class="col-12 col-md-4">
             <div class="dataset-version-select">
-                <app-dataset-version-selection [datasetUid]="DatasetUid" (versionChange)="OnVersionChange($event)">
+                <span class="dataset-version-label">Version</span>
+                <app-dataset-version-selection class="dataset-version-dropdown" [datasetUid]="DatasetUid"
+                    (versionChange)="OnVersionChange($event)">
                 </app-dataset-version-selection>
             </div>
+        </div>
 
-            @if (Dataset; as D) {
-            <button type="button" class="app-icon-button text-success" matTooltip="Refresh" matTooltipPosition="above"
-                aria-label="Refresh dataset" [disabled]="MatProgressBar" (click)="OnRefresh()">
-                <i class="bi bi-arrow-clockwise"></i>
-            </button>
+        <div class="col-12 col-md-auto">
+            <div class="app-page-actions justify-content-end">
+                @if (Dataset; as D) {
+                <button type="button" class="app-icon-button text-success" matTooltip="Refresh"
+                    matTooltipPosition="above" aria-label="Refresh dataset" [disabled]="MatProgressBar"
+                    (click)="OnRefresh()">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
 
-            <button type="button" class="app-icon-button text-primary" matTooltip="Preview top N rows"
-                matTooltipPosition="above" aria-label="Preview dataset" *ngIf="CanPreview(D)"
-                [disabled]="MatProgressBar" (click)="OnPreview(D)">
-                <i class="bi bi-eye-fill"></i>
-            </button>
+                <button type="button" class="app-icon-button text-primary" matTooltip="Preview top N rows"
+                    matTooltipPosition="above" aria-label="Preview dataset" *ngIf="CanPreview(D)"
+                    [disabled]="MatProgressBar" (click)="OnPreview(D)">
+                    <i class="bi bi-eye-fill"></i>
+                </button>
 
-            <button type="button" class="app-icon-button text-info" matTooltip="Download dataset"
-                matTooltipPosition="above" aria-label="Download dataset" *ngIf="CanDownload(D)"
-                [disabled]="Downloading || MatProgressBar" (click)="OnDownload(D)">
-                <i class="bi bi-cloud-arrow-down-fill"></i>
-            </button>
-            }
+                <button type="button" class="app-icon-button text-info" matTooltip="Download dataset"
+                    matTooltipPosition="above" aria-label="Download dataset" *ngIf="CanDownload(D)"
+                    [disabled]="Downloading || MatProgressBar" (click)="OnDownload(D)">
+                    <i class="bi bi-cloud-arrow-down-fill"></i>
+                </button>
+                }
 
-            <button type="button" class="app-icon-button" matTooltip="Back to datasets" matTooltipPosition="above"
-                aria-label="Back to datasets" (click)="BackToList()">
-                <i class="bi bi-arrow-left"></i>
-            </button>
+                <button type="button" class="app-icon-button" matTooltip="Back to datasets" matTooltipPosition="above"
+                    aria-label="Back to datasets" (click)="BackToList()">
+                    <i class="bi bi-arrow-left"></i>
+                </button>
+            </div>
         </div>
     </div>
 

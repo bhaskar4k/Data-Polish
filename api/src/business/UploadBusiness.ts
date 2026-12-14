@@ -5,6 +5,8 @@ import { v7 as uuidv7, validate as IsValidUuid } from "uuid";
 import { RedisCaching } from "../caching/RedisCaching";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
+import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
+import { TrueFalse } from "../enum/CommonEnum";
 import { BuildRawFilePath, GetAllowedExtensions } from "../util/DatasetUtil";
 import { Logger } from "../log/Logger";
 import { UploadInitiateResult, UploadSession } from "../entity/UploadEntity";
@@ -217,6 +219,16 @@ export class UploadBusiness {
             }
 
             const dataset = ownerRows[0];
+
+            // Adds version 1 of the dataset, not processed yet (row count is set when processing runs)
+            await connection.execute(
+                `INSERT INTO T_DATASET_VERSION
+                    (dataset_id, filesize, row_count, version, supersedes_id,
+                     is_processed, processing_status, processing_initiated_on,
+                     processing_completed_on, processing_time, created_by)
+                 VALUES (?, ?, NULL, 1, NULL, ?, ?, NULL, NULL, NULL, ?)`,
+                [dataset.id, session.fileSize, TrueFalse.False, DatasetProcessingStatus.NOT_INITIATED, dataset.created_by]
+            );
 
             await DatasetBusiness.InsertIntoDatasetHistory(
                 connection,

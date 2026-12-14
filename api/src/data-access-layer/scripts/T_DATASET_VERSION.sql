@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS T_DATASET_VERSION (
 
     dataset_id BIGINT NOT NULL,
     filesize BIGINT NOT NULL,
-    row_count BIGINT NOT NULL,
+    row_count BIGINT NULL,
     version INT NOT NULL,
     supersedes_id BIGINT NULL DEFAULT NULL COMMENT 'id of the T_DATASET_VERSION row this version replaces',
 

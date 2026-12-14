@@ -131,15 +131,15 @@
         </div>
 
         <div class="app-detail-cell">
-            <div class="app-detail-label">Row Count</div>
-            <div class="app-detail-value">{{ D.rowCount === null ? '-' : D.rowCount.toLocaleString() }}</div>
-        </div>
-
-        <div class="app-detail-cell">
             <div class="app-detail-label">File Size</div>
             <div class="app-detail-value">{{ ReadableSize(D.fileSize) }}</div>
         </div>
 
+        <div class="app-detail-cell">
+            <div class="app-detail-label">Row Count</div>
+            <div class="app-detail-value">{{ D.rowCount === null ? '-' : D.rowCount.toLocaleString() }}</div>
+        </div>
+       
         <div class="app-detail-cell">
             <div class="app-detail-label">Column Count</div>
             <div class="app-detail-value">{{ D.isProcessed ? Columns.length.toLocaleString() : '-' }}</div>

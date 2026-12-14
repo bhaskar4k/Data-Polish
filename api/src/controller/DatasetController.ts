@@ -373,16 +373,17 @@ export class DatasetController {
     }
 
 
-    /* Renames a column of a dataset. */
+    /* Queues a column rename of a dataset version as a new version. */
     static async UpdateColumnName(req: Request, res: Response): Promise<void> {
         try {
             await Logger.Info("DatasetUpdateColumnName -> Called", req.UserData?.id);
 
             const datasetUid = String(req.body?.datasetUid ?? "").trim();
+            const datasetVersion = Number(req.body?.datasetVersion);
             const columnId = Number(req.body?.columnId);
             const newName = String(req.body?.newName ?? "");
 
-            const error = await DatasetBusiness.UpdateColumnName(Number(req.UserData!.id), datasetUid, columnId, newName);
+            const error = await DatasetBusiness.UpdateColumnName(Number(req.UserData!.id), datasetUid, datasetVersion, columnId, newName);
 
             if (error) {
                 res.status(HttpStatusCode.OK).json(new ErrorDto(false, error, HttpStatusCode.BAD_REQUEST));
@@ -390,7 +391,7 @@ export class DatasetController {
             }
 
             res.status(HttpStatusCode.OK).json(
-                new SuccessDto(true, "Column name has been successfully updated.", HttpStatusCode.OK)
+                new SuccessDto(true, "Column rename has been queued as a new dataset version.", HttpStatusCode.OK)
             );
         } catch (error) {
             await Logger.Error("Dataset UpdateColumnName Error", error, req.UserData?.id);

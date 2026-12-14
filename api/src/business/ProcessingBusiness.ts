@@ -1,7 +1,7 @@
 import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
-import { QueueStatus } from "../entity/ProcessingEntity";
-import { DatasetRowForProcessing, DatafileMetadata } from "../entity/DatasetEntity";
+import { DatasetProcessingPayload, QueueStatus } from "../entity/ProcessingEntity";
+import { DatasetRowForProcessing, DatafileMetadata, ColumnLookupRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
 import { TrueFalse } from "../enum/CommonEnum";
@@ -219,12 +219,18 @@ export class ProcessingBusiness {
 
     /* Processes version 1 of a dataset: reads its metadata, converts it to parquet and saves the results.
     On any error the version is marked FAILED. */
-    static async ProcessDataset(DatasetId: number): Promise<void> {
+    static async ProcessDataset(Payload: DatasetProcessingPayload): Promise<void> {
+        let DatasetId = Number(Payload?.datasetId);
         let datasetVersionId: number | null = null;
         let userId: number | null = null;
 
         try {
             await Logger.Info(`ProcessDataset: started for dataset ${DatasetId}.`);
+
+            if (!Number.isFinite(DatasetId) || DatasetId <= 0) {
+                await Logger.Error(`Invalid dataset id ${DatasetId} passed to ProcessDataset.`);
+                return;
+            }
 
             const pool = await ConnectionPool;
 
@@ -309,6 +315,129 @@ export class ProcessingBusiness {
                 await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId);
             }
             await Logger.Error(`Dataset ${DatasetId} processing failed.`, error, userId);
+        }
+    }
+
+
+    /* Processes a column rename: writes the source version's parquet with the column renamed
+    to the new version's path, reads its metadata and saves the results.
+    On any error the new version is marked FAILED. */
+    static async ProcessColumnRenaming(Payload: DatasetProcessingPayload): Promise<void> {
+        const DatasetId = Number(Payload?.datasetId);
+        const DatasetVersion = Number(Payload?.datasetVersion);
+        const SourceDatasetVersion = Number(Payload?.sourceDatasetVersion);
+        const ColumnId = Number(Payload?.columnId);
+        const NewColumnName = String(Payload?.newColumnName ?? "");
+        let datasetVersionId: number | null = null;
+        let userId: number | null = null;
+
+        try {
+            await Logger.Info(`ProcessColumnRenaming: started for dataset ${DatasetId} version ${DatasetVersion}.`);
+
+            if (!Number.isFinite(DatasetId) || DatasetId <= 0 || !Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+                await Logger.Error(`Invalid dataset id ${DatasetId} or version ${DatasetVersion} passed to ProcessColumnRenaming.`);
+                return;
+            }
+
+            const pool = await ConnectionPool;
+
+            // Loads the dataset row
+            const [rows] = await pool.query<DatasetRowForProcessing[]>(
+                `SELECT id, dataset_uid, extension, created_by FROM T_DATASET WHERE id = ? LIMIT 1`,
+                [DatasetId]
+            );
+
+            if (rows.length === 0) {
+                await Logger.Error(`Dataset ${DatasetId} not found while renaming a column.`);
+                return;
+            }
+
+            const dataset = rows[0];
+            userId = Number(dataset.created_by);
+
+            // Loads the new version, which UpdateColumnName created
+            const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, DatasetVersion);
+
+            if (datasetVersion === null) {
+                await Logger.Error(`Dataset ${DatasetId} has no version ${DatasetVersion} while renaming a column.`, undefined, userId);
+                return;
+            }
+
+            datasetVersionId = Number(datasetVersion.id);
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId);
+
+            // Loads the source version the rename is based on
+            const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, SourceDatasetVersion);
+
+            if (sourceVersion === null) {
+                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId} not found.`);
+            }
+
+            // Reads the column's current name in the source version
+            const [columnLookup] = await pool.query<ColumnLookupRow[]>(
+                `SELECT column_name FROM T_COLUMN WHERE id = ? AND dataset_id = ? AND dataset_version_id = ? LIMIT 1`,
+                [ColumnId, DatasetId, sourceVersion.id]
+            );
+
+            if (columnLookup.length === 0) {
+                throw new Error(`Column ${ColumnId} not found in version ${SourceDatasetVersion} of dataset ${DatasetId}.`);
+            }
+
+            const oldName = columnLookup[0].column_name;
+            const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
+            const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
+
+            await Logger.Info(`ProcessColumnRenaming: renaming column [${oldName}] to [${NewColumnName}] from ${sourcePath} into ${targetPath}.`, userId);
+
+            // Renames the column and saves the result as the new version's parquet
+            const renameResponse = await RunPython<{ filePath: string; oldName: string; newName: string }>(
+                "RenameColumnInParquet",
+                { FilePath: sourcePath, OldName: oldName, NewName: NewColumnName, SaveFilePath: targetPath },
+                ProcessingTimeoutMs
+            );
+
+            if (!renameResponse.success) {
+                throw new Error(`Python returned error (RenameColumnInParquet): ${renameResponse.message}`);
+            }
+
+            // Reads column metadata from the new parquet
+            const metadataResponse = await RunPython<DatafileMetadata>(
+                "GetFileMetadata",
+                { FilePath: targetPath },
+                ProcessingTimeoutMs
+            );
+
+            if (!metadataResponse.success || metadataResponse.data === null || metadataResponse.data === undefined) {
+                throw new Error(`Python returned error (GetFileMetadata): ${metadataResponse.message}`);
+            }
+
+            // Reads the parquet size (null skips the quota update)
+            const ingestedFileSize = await SafeGetFileSize(targetPath, `Dataset ${DatasetId} version ${DatasetVersion} parquet`);
+
+            await Logger.Info(
+                `ProcessColumnRenaming: metadata read for dataset ${DatasetId} version ${DatasetVersion} (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, ${ingestedFileSize ?? "unknown"} bytes).`,
+                userId
+            );
+
+            await ProcessingBusiness.PersistDatasetProcessingMetadata(
+                DatasetId,
+                datasetVersionId,
+                userId,
+                ingestedFileSize,
+                metadataResponse.data
+            );
+
+            await Logger.Info(
+                `Dataset ${DatasetId} version ${DatasetVersion} processed with column [${oldName}] renamed to [${NewColumnName}] (parquet at ${targetPath}).`,
+                userId
+            );
+        } catch (error) {
+            // Marks the version FAILED only if it was found
+            if (datasetVersionId !== null) {
+                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId);
+            }
+            await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column renaming failed.`, error, userId);
         }
     }
 }

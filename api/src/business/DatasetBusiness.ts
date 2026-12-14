@@ -11,11 +11,12 @@ import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { ApplyIngestedSizeChange } from "../util/StorageAccountingUtil";
 import { Logger } from "../log/Logger";
-import { DatasetActionType } from "../enum/DatasetActionType";
+import { DatasetActionType, DatasetProcessingActionType } from "../enum/DatasetActionType";
+import { DatasetProcessingPayload } from "../entity/ProcessingEntity";
 import { Pool, PoolConnection } from "mysql2/promise";
 
 
@@ -85,6 +86,18 @@ export class DatasetBusiness {
         );
 
         return versionRows.length === 0 ? null : versionRows[0];
+    }
+
+
+    /* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
+    static async SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
+        const channel = GetRabbitMqChannel();
+        await channel.assertQueue(DatasetProcessingQueue, { durable: true });
+        channel.sendToQueue(
+            DatasetProcessingQueue,
+            Buffer.from(JSON.stringify(Payload)),
+            { persistent: true, contentType: "application/json" }
+        );
     }
 
 
@@ -318,14 +331,12 @@ export class DatasetBusiness {
             connection.release();
         }
 
-        // Sends the dataset id to the processing queue
-        const channel = GetRabbitMqChannel();
-        await channel.assertQueue(DatasetProcessingQueue, { durable: true });
-        channel.sendToQueue(
-            DatasetProcessingQueue,
-            Buffer.from(JSON.stringify({ datasetId: Number(dataset.id) })),
-            { persistent: true, contentType: "application/json" }
-        );
+        // Sends version 1 to the processing queue to convert the raw file to parquet
+        await DatasetBusiness.SendToDatasetProcessingQueue({
+            datasetId: Number(dataset.id),
+            datasetVersion: 1,
+            actionType: DatasetProcessingActionType.RAW_TO_INGESTION_PROCESSING
+        });
 
         return null;
     }
@@ -794,12 +805,17 @@ export class DatasetBusiness {
     }
 
 
-    /* Renames a column in the database and in the processed parquet file (the raw file is unchanged).
-    The database changes roll back if the file rename fails. Returns an error message, or null on success. */
-    static async UpdateColumnName(UserId: number, DatasetUid: string, ColumnId: number, NewName: string): Promise<string | null> {
+    /* Renames a column by creating the next version of the dataset from the given version.
+    Inserts the new version IN_QUEUE and sends it to the processing queue, which does the rename.
+    Returns an error message, or null on success. */
+    static async UpdateColumnName(UserId: number, DatasetUid: string, DatasetVersion: number, ColumnId: number, NewName: string): Promise<string | null> {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
+        }
+
+        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+            return "A valid dataset version is required.";
         }
 
         if (!Number.isFinite(ColumnId) || ColumnId <= 0) {
@@ -820,30 +836,28 @@ export class DatasetBusiness {
             return "Column name contains invalid characters.";
         }
 
+        const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        const [datasetRows] = await pool.query<DatasetOwnerRow[]>(
-            `SELECT id, created_by, status, processing_status, is_processed, is_active
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [DatasetUid]
-        );
+        // Checks the source version exists and is processed
+        const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, DatasetVersion);
 
-        const dataset = datasetRows[0];
-
-        if (dataset.is_processed !== TrueFalse.True) {
-            return "Dataset is not processed yet.";
+        if (sourceVersion === null) {
+            return "Dataset version not found.";
         }
 
-        // Reads the column's current name
+        if (sourceVersion.is_processed !== TrueFalse.True) {
+            return "Dataset version is not processed yet.";
+        }
+
+        // Reads the column's current name in the source version
         const [columnLookup] = await pool.query<ColumnLookupRow[]>(
-            `SELECT column_name FROM T_COLUMN WHERE id = ? AND dataset_id = ? LIMIT 1`,
-            [ColumnId, dataset.id]
+            `SELECT column_name FROM T_COLUMN WHERE id = ? AND dataset_id = ? AND dataset_version_id = ? LIMIT 1`,
+            [ColumnId, datasetId, sourceVersion.id]
         );
 
         if (columnLookup.length === 0) {
-            return "Column not found for this dataset.";
+            return "Column not found for this dataset version.";
         }
 
         const oldName = columnLookup[0].column_name;
@@ -852,69 +866,68 @@ export class DatasetBusiness {
             return null;
         }
 
-        const ingestPath = BuildIngestFilePath(DatasetUid);
+        // Checks no other column of the source version already has the new name
+        const [nameClash] = await pool.query<ColumnLookupRow[]>(
+            `SELECT column_name FROM T_COLUMN WHERE dataset_id = ? AND dataset_version_id = ? AND column_name = ? AND id <> ? LIMIT 1`,
+            [datasetId, sourceVersion.id, trimmed, ColumnId]
+        );
 
-        // File size before the rename, used to update the storage quota (null skips the update)
-        const sizeBefore = await SafeGetFileSize(ingestPath, `Dataset ${DatasetUid} ingested parquet (before column rename)`);
+        if (nameClash.length > 0) {
+            return `A column named [${trimmed}] already exists in this dataset version.`;
+        }
 
+        let newVersion: number;
         const connection = await pool.getConnection();
         try {
             await connection.beginTransaction();
 
-            // Renames the column; no rows changed means the column isn't in this dataset
-            const [result] = await connection.execute<ResultSetHeader>(
-                `UPDATE T_COLUMN SET column_name = ?, modified_on = NOW(3) WHERE id = ? AND dataset_id = ?`,
-                [trimmed, ColumnId, dataset.id]
-            );
+            // Locks the dataset row so two requests can't take the same next version
+            await connection.query(`SELECT id FROM T_DATASET WHERE id = ? FOR UPDATE`, [datasetId]);
 
-            if (result.affectedRows === 0) {
-                await connection.rollback();
-                return "Column not found for this dataset.";
-            }
+            const maxVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(null, datasetId);
+            newVersion = (maxVersion ?? 0) + 1;
+
+            // Inserts the next version IN_QUEUE, copying size and row count from the source version
+            await connection.execute(
+                `INSERT INTO T_DATASET_VERSION
+                    (dataset_id, filesize, row_count, version, supersedes_id, is_processed, processing_status, created_by)
+                 SELECT dataset_id, filesize, row_count, ?, id, ?, ?, ?
+                 FROM T_DATASET_VERSION
+                 WHERE id = ?`,
+                [newVersion, TrueFalse.False, DatasetProcessingStatus.IN_QUEUE, UserId, sourceVersion.id]
+            );
 
             await connection.execute(
                 `UPDATE T_DATASET SET modified_on = NOW(3) WHERE id = ?`,
-                [dataset.id]
+                [datasetId]
             );
-
-            // Renames the column in the parquet file before commit, so a failure rolls back the database
-            const response = await RunPython<{ filePath: string; oldName: string; newName: string }>(
-                "RenameColumnInParquet",
-                { FilePath: ingestPath, OldName: oldName, NewName: trimmed },
-                PythonProcessingTimeoutMs
-            );
-
-            if (!response.success) {
-                await connection.rollback();
-                await Logger.Error("UpdateColumnName Python Error", new Error(response.message), UserId);
-                return "Could not rename the column in the file. Please try again.";
-            }
-
-            // Updates the dataset size and the user's used storage with the size change
-            const sizeAfter = await SafeGetFileSize(ingestPath, `Dataset ${DatasetUid} ingested parquet (after column rename)`);
-            await ApplyIngestedSizeChange(connection, {
-                DatasetId: dataset.id,
-                UserId,
-                SizeBefore: sizeBefore,
-                SizeAfter: sizeAfter,
-                ContextLabel: "column rename",
-            });
 
             await this.InsertIntoDatasetHistory(
                 connection,
-                dataset.id,
+                datasetId,
                 DatasetActionType.COLUMN_RENAMING,
-                `Renamed column name from [${oldName}] to [${trimmed}].`
+                `Queued renaming column [${oldName}] to [${trimmed}] from ${GenerateDatasetVersionLabel(DatasetVersion)} as ${GenerateDatasetVersionLabel(newVersion)}.`
             );
 
             await connection.commit();
-            return null;
         } catch (error) {
             try { await connection.rollback(); } catch { /* ignore */ }
             throw error;
         } finally {
             connection.release();
         }
+
+        // Sends the new version to the processing queue to do the rename
+        await DatasetBusiness.SendToDatasetProcessingQueue({
+            datasetId,
+            datasetVersion: newVersion,
+            actionType: DatasetProcessingActionType.COLUMN_RENAMING,
+            sourceDatasetVersion: DatasetVersion,
+            columnId: ColumnId,
+            newColumnName: trimmed
+        });
+
+        return null;
     }
 
 

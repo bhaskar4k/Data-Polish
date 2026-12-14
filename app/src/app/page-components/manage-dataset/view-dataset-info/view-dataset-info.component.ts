@@ -402,7 +402,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       this.RenamingColumnIds.add(column.id);
       this.MatProgressBar = true;
 
-      this.datasetService.UpdateColumnName(datasetUid, column.id, result.newName).subscribe({
+      this.datasetService.UpdateColumnName(datasetUid, Number(this.SelectedVersion?.id), column.id, result.newName).subscribe({
         next: response => {
           this.RenamingColumnIds.delete(column.id);
           this.MatProgressBar = false;

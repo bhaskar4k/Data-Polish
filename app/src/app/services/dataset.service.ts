@@ -88,8 +88,8 @@ export class DatasetService {
         return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.UpdateName, { datasetUid, newName });
     }
 
-    UpdateColumnName(datasetUid: string, columnId: number, newName: string): Observable<ApiResponseDto> {
-        return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.UpdateColumnName, { datasetUid, columnId, newName });
+    UpdateColumnName(datasetUid: string, datasetVersion: number, columnId: number, newName: string): Observable<ApiResponseDto> {
+        return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.UpdateColumnName, { datasetUid, datasetVersion, columnId, newName });
     }
 
     DeleteColumn(datasetUid: string, columnId: number): Observable<ApiResponseDto> {

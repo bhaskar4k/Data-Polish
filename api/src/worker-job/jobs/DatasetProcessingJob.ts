@@ -3,6 +3,8 @@ import { Logger } from "../../log/Logger";
 import { QueueRegistry } from "../QueueRegistry";
 import { Semaphore } from "../../entity/Semaphore";
 import { ProcessingBusiness } from "../../business/ProcessingBusiness";
+import { DatasetProcessingPayload } from "../../entity/ProcessingEntity";
+import { DatasetProcessingActionType } from "../../enum/DatasetActionType";
 
 
 const MaxParallelProcessing = Math.max(1, Number(process.env.DATASET_PROCESSING_MAX_PARALLEL) || 5);
@@ -25,7 +27,7 @@ QueueRegistry.Register({
 
 
 /* Called on every worker tick. Takes messages from the queue while slots are free
-and processes each dataset in the background. */
+and runs each one in the background, based on its actionType. */
 export async function DatasetProcessingTick(): Promise<void> {
     const channel = GetRabbitMqChannel();
     await channel.assertQueue(DatasetProcessingQueue, { durable: true });
@@ -46,16 +48,23 @@ export async function DatasetProcessingTick(): Promise<void> {
         // Processes the dataset without blocking the loop
         void (async () => {
             try {
-                const payload = JSON.parse(message.content.toString()) as { datasetId?: number };
-                const datasetId = Number(payload?.datasetId);
+                const payload = JSON.parse(message.content.toString()) as Partial<DatasetProcessingPayload>;
 
-                if (!Number.isFinite(datasetId) || datasetId <= 0) {
-                    await Logger.Error(`DatasetProcessing: invalid payload '${message.content.toString()}'`);
-                    channel.ack(message);
-                    return;
+                // Runs the work for the message's action type
+                switch (payload.actionType) {
+                    case DatasetProcessingActionType.RAW_TO_INGESTION_PROCESSING:
+                        await ProcessingBusiness.ProcessDataset(payload as DatasetProcessingPayload);
+                        break;
+
+                    case DatasetProcessingActionType.COLUMN_RENAMING:
+                        await ProcessingBusiness.ProcessColumnRenaming(payload as DatasetProcessingPayload);
+                        break;
+
+                    default:
+                        await Logger.Error(`DatasetProcessing: unknown action type in payload '${message.content.toString()}'`);
+                        break;
                 }
 
-                await ProcessingBusiness.ProcessDataset(datasetId);
                 channel.ack(message);
             } catch (error) {
                 await Logger.Error("DatasetProcessing: tick error.", error);

@@ -11,7 +11,7 @@ import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { ApplyIngestedSizeChange } from "../util/StorageAccountingUtil";
 import { Logger } from "../log/Logger";
@@ -450,45 +450,59 @@ export class DatasetBusiness {
     }
 
 
-    /* Returns the first N rows of the processed dataset with its column info.
+    /* Returns the first N rows of one processed version of a dataset with its column info.
     Python reads only those rows, so large files are fine. Returns an error message on failure. */
-    static async Preview(UserId: number, DatasetUid: string): Promise<DatasetPreviewResult | string> {
+    static async Preview(UserId: number, DatasetUid: string, DatasetVersion: number): Promise<DatasetPreviewResult | string> {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
         }
 
+        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+            return "A valid dataset version is required.";
+        }
+
+        const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
+        // Checks the version exists and is processed
+        const version = await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, DatasetVersion);
+
+        if (version === null) {
+            return "Dataset version not found.";
+        }
+
+        if (version.is_processed !== TrueFalse.True) {
+            return "Dataset version is not processed yet.";
+        }
+
+        // Reads the file name of the dataset and the row count of the version
         const [datasetRows] = await pool.query<DatasetDetailRow[]>(
-            `SELECT id, dataset_uid, filename, extension, created_by,
-                    is_processed, processing_status, is_active, row_count
-             FROM T_DATASET
-             WHERE dataset_uid = ?
+            `SELECT T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension, T_DATASET_VERSION.row_count
+             FROM T_DATASET_VERSION
+             INNER JOIN T_DATASET ON T_DATASET.id = T_DATASET_VERSION.dataset_id
+             WHERE T_DATASET_VERSION.id = ?
              LIMIT 1`,
-            [DatasetUid]
+            [version.id]
         );
 
         const dataset = datasetRows[0];
 
-        if (dataset.is_processed !== TrueFalse.True) {
-            return "Dataset is not processed yet.";
-        }
-
+        // Reads the columns of this version
         const [columnRows] = await pool.query<DatasetColumnRow[]>(
             `SELECT id, column_name, type, nullable, unique_count, modified_on
              FROM T_COLUMN
-             WHERE dataset_id = ?
+             WHERE dataset_id = ? AND dataset_version_id = ?
              ORDER BY id ASC`,
-            [dataset.id]
+            [datasetId, version.id]
         );
 
         if (columnRows.length === 0) {
-            return "No columns are available for this dataset.";
+            return "No columns are available for this dataset version.";
         }
 
-        // Reads the top rows from the parquet file through Python
-        const ingestPath = BuildIngestFilePath(DatasetUid);
+        // Reads the top rows from the version's parquet file through Python
+        const ingestPath = BuildIngestVersionedFilePath(DatasetUid, DatasetVersion);
 
         const response = await RunPython<Record<string, unknown>[]>(
             "PreviewDataset",

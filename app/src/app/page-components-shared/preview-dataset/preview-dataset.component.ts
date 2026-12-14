@@ -13,6 +13,7 @@ const NumericTypes = new Set<number>([DataType.Integer, DataType.Float, DataType
 
 export interface PreviewDatasetDialogData {
   datasetUid: string;
+  datasetVersion: number;
   fileName?: string;
   extension?: string;
 }
@@ -82,7 +83,7 @@ export class PreviewDatasetComponent implements OnInit, OnDestroy {
     this.Loading = true;
     this.ErrorMessage = '';
 
-    this.previewSub = this.datasetService.Preview(this.data.datasetUid).subscribe({
+    this.previewSub = this.datasetService.Preview(this.data.datasetUid, this.data.datasetVersion).subscribe({
       next: response => {
         this.Loading = false;
 

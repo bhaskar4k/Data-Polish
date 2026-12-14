@@ -54,8 +54,8 @@ export class DatasetService {
         return this.http.get<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.GetDatasetVersionDropdownList + '/' + encodeURIComponent(datasetUid));
     }
 
-    Preview(datasetUid: string): Observable<ApiResponseDto> {
-        return this.http.get<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.Preview + '/' + encodeURIComponent(datasetUid));
+    Preview(datasetUid: string, datasetVersion: number): Observable<ApiResponseDto> {
+        return this.http.get<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.Preview + '/' + encodeURIComponent(datasetUid) + '/' + datasetVersion);
     }
 
     PrepareDownloadIngestedDataset(datasetUid: string, downloadedFileType: number): Observable<ApiResponseDto> {

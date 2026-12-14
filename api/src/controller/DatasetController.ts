@@ -317,14 +317,15 @@ export class DatasetController {
     }
 
 
-    /* Returns the first rows of a processed dataset. */
+    /* Returns the first rows of one processed version of a dataset. */
     static async Preview(req: Request, res: Response): Promise<void> {
         try {
             await Logger.Info("PreviewDataset -> Called", req.UserData?.id);
 
             const datasetUid = String(req.params.datasetUid ?? "").trim();
+            const datasetVersion = Number(req.params.datasetVersion);
 
-            const result = await DatasetBusiness.Preview(Number(req.UserData!.id), datasetUid);
+            const result = await DatasetBusiness.Preview(Number(req.UserData!.id), datasetUid, datasetVersion);
 
             if (typeof result === "string") {
                 res.status(HttpStatusCode.OK).json(new ErrorDto(false, result, HttpStatusCode.BAD_REQUEST));

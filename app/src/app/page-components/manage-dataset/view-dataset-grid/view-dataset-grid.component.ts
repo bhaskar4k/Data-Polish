@@ -240,7 +240,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
       PreviewDatasetComponent,
       {
-        data: { datasetUid: row.datasetUid, fileName: row.fileName, extension: row.extension },
+        data: { datasetUid: row.datasetUid, datasetVersion: 1, fileName: row.fileName, extension: row.extension },
         autoFocus: 'first-tabbable',
         panelClass: 'preview-dataset-dialog',
         maxWidth: '80vw',

@@ -47,11 +47,6 @@
                     </td>
                 </ng-container>
 
-                <ng-container matColumnDef="fileSize">
-                    <th mat-header-cell *matHeaderCellDef>File Size</th>
-                    <td mat-cell *matCellDef="let row">{{ ReadableSize(row.fileSize) }}</td>
-                </ng-container>
-
                 <ng-container matColumnDef="status">
                     <th mat-header-cell *matHeaderCellDef>Upload Status</th>
                     <td mat-cell *matCellDef="let row">
@@ -65,26 +60,9 @@
                     <td mat-cell *matCellDef="let row">{{ row.uploadedOn | date: DateFormat }}</td>
                 </ng-container>
 
-                <ng-container matColumnDef="isProcessed">
-                    <th mat-header-cell *matHeaderCellDef>Is Processed</th>
-                    <td mat-cell *matCellDef="let row">
-                        <span class="app-badge" [class]="row.isProcessed ? 'status-yes' : 'status-no'">{{
-                            row.isProcessed ? 'Yes' : 'No' }}</span>
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="processingStatus">
-                    <th mat-header-cell *matHeaderCellDef>Processing Status</th>
-                    <td mat-cell *matCellDef="let row">
-                        <span class="app-badge" [class]="GetProcessingStatus(row.processingStatus).color">{{
-                            GetProcessingStatus(row.processingStatus).label }}</span>
-                    </td>
-                </ng-container>
-
-                <ng-container matColumnDef="processedOn">
-                    <th mat-header-cell *matHeaderCellDef>Processed On</th>
-                    <td mat-cell *matCellDef="let row">{{ row.processingCompletedOn ? (row.processingCompletedOn | date:
-                        DateFormat) : '-' }}</td>
+                <ng-container matColumnDef="uploadingTime">
+                    <th mat-header-cell *matHeaderCellDef>Uploading Time</th>
+                    <td mat-cell *matCellDef="let row">{{ Duration(row.uploadingTime) }}</td>
                 </ng-container>
 
                 <ng-container matColumnDef="modifiedOn">

@@ -4,9 +4,9 @@ export interface DatasetRow extends RowDataPacket {
     dataset_uid: string;
     filename: string;
     extension: string;
-    filesize: string | number;
     status: number;
     created_on: Date;
+    uploading_time: string | number | null;
     is_processed: number;
     processing_status: number;
     processing_completed_on: Date | null;
@@ -19,9 +19,9 @@ export interface DatasetItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
     status: number;
     uploadedOn: Date;
+    uploadingTime: number | null;
     isProcessed: boolean;
     processingStatus: number;
     processingCompletedOn: Date | null;

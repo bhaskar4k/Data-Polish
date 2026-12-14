@@ -2,9 +2,9 @@ export interface DatasetItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
     status: number;
     uploadedOn: string;
+    uploadingTime: number | null;
     isProcessed: boolean;
     processingStatus: number;
     processingCompletedOn: string | null;

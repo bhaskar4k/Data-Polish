@@ -32,12 +32,9 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   readonly DisplayedColumns = [
     'fileName',
     'extension',
-    'fileSize',
     'status',
     'uploadedOn',
-    'isProcessed',
-    'processingStatus',
-    'processedOn',
+    'uploadingTime',
     'modifiedOn',
     'action'
   ];

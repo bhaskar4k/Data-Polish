@@ -10,12 +10,6 @@ CREATE TABLE IF NOT EXISTS T_DATASET (
     upload_completed_on DATETIME(3) NULL DEFAULT NULL,
     uploading_time BIGINT NULL DEFAULT NULL COMMENT 'milliseconds from initiated_on to upload_completed_on',
 
-    is_processed INT NOT NULL DEFAULT 0,
-    processing_status INT NOT NULL DEFAULT 0,
-    processing_initiated_on DATETIME(3) NULL DEFAULT NULL,
-    processing_completed_on DATETIME(3) NULL DEFAULT NULL,
-    processing_time BIGINT NULL DEFAULT NULL COMMENT 'milliseconds from processing_initiated_on to processing_completed_on', 
-
     created_by INT NOT NULL,
     created_on DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     modified_on DATETIME(3) NULL DEFAULT NULL,

@@ -32,7 +32,7 @@ const DatasetProcessingQueue = process.env.RABBITMQ_DATASET_PROCESSING_QUEUE_NAM
 /* Builds the WHERE clause for a user's dataset list.
 Always filters by owner and active state; Search also matches name, extension and status. */
 function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse = TrueFalse.True): { where: string; params: any[] } {
-    const clauses: string[] = ["created_by = ?", "is_active = ?"];
+    const clauses: string[] = ["T_DATASET.created_by = ?", "T_DATASET.is_active = ?"];
     const params: any[] = [UserId, IsActive];
 
     if (!Search) {
@@ -43,7 +43,7 @@ function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse = TrueFa
     const term = Search.toLowerCase();
     const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
 
-    const searchClauses = ["filename LIKE ?", "extension LIKE ?", "CONCAT(filename, extension) LIKE ?"];
+    const searchClauses = ["T_DATASET.filename LIKE ?", "T_DATASET.extension LIKE ?", "CONCAT(T_DATASET.filename, T_DATASET.extension) LIKE ?"];
     const searchParams: any[] = [like, like, like];
 
     // Matches status labels that contain the search term
@@ -52,7 +52,7 @@ function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse = TrueFa
         .map(([, status]) => status);
 
     if (matchedStatuses.length > 0) {
-        searchClauses.push(`status IN (${matchedStatuses.map(() => "?").join(", ")})`);
+        searchClauses.push(`T_DATASET.status IN (${matchedStatuses.map(() => "?").join(", ")})`);
         searchParams.push(...matchedStatuses);
     }
 
@@ -102,10 +102,9 @@ export class DatasetBusiness {
             // Reads one page, with the auto-deletion time for deleted datasets
             const [rows] = await pool.query<DatasetRow[]>(
                 `SELECT T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
-                        T_DATASET.filesize, T_DATASET.status, T_DATASET.created_on,
-                        T_DATASET.is_processed, T_DATASET.processing_status,
-                        T_DATASET.processing_completed_on, T_DATASET.modified_on,
-                        T_DATASET.is_active, T_DELETED_DATASET.auto_deletion_time
+                        T_DATASET.status, T_DATASET.created_on, T_DATASET.uploading_time,
+                        T_DATASET.modified_on, T_DATASET.is_active,
+                        T_DELETED_DATASET.auto_deletion_time
                  FROM T_DATASET
                  LEFT JOIN T_DELETED_DATASET ON T_DELETED_DATASET.dataset_id = T_DATASET.id
                  ${where}
@@ -119,14 +118,14 @@ export class DatasetBusiness {
                     datasetUid: row.dataset_uid,
                     fileName: row.filename,
                     extension: row.extension,
-                    fileSize: Number(row.filesize),
                     status: row.status,
                     uploadedOn: row.created_on,
-                    isProcessed: row.is_processed === TrueFalse.True ? true : false,
-                    processingStatus: row.processing_status,
-                    processingCompletedOn: row.processing_completed_on,
+                    uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
+                    isProcessed: false,
+                    processingStatus: DatasetProcessingStatus.NOT_INITIATED,
+                    processingCompletedOn: null,
                     modifiedOn: row.modified_on,
-                    isActive: row.is_active === TrueFalse.True ? true : false,
+                    isActive: row.is_active === TrueFalse.True,
                     autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time)
                 })),
                 total: Number(countRows[0].total),
@@ -148,10 +147,8 @@ export class DatasetBusiness {
 
             const [rows] = await pool.query<DatasetRow[]>(
                 `SELECT T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
-                        T_DATASET.filesize, T_DATASET.status, T_DATASET.created_on,
-                        T_DATASET.is_processed, T_DATASET.processing_status,
-                        T_DATASET.processing_completed_on, T_DATASET.modified_on,
-                        T_DATASET.is_active
+                        T_DATASET.status, T_DATASET.created_on, T_DATASET.uploading_time,
+                        T_DATASET.modified_on, T_DATASET.is_active
                  FROM T_DATASET
                  ${where}
                  ORDER BY T_DATASET.id DESC`,
@@ -162,14 +159,14 @@ export class DatasetBusiness {
                 datasetUid: row.dataset_uid,
                 fileName: row.filename,
                 extension: row.extension,
-                fileSize: Number(row.filesize),
                 status: row.status,
                 uploadedOn: row.created_on,
-                isProcessed: row.is_processed === TrueFalse.True ? true : false,
-                processingStatus: row.processing_status,
-                processingCompletedOn: row.processing_completed_on,
+                uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
+                isProcessed: false,
+                processingStatus: DatasetProcessingStatus.NOT_INITIATED,
+                processingCompletedOn: null,
                 modifiedOn: row.modified_on,
-                isActive: row.is_active === TrueFalse.True ? true : false,
+                isActive: row.is_active === TrueFalse.True,
                 autoDeletionTime: null
             }));
 

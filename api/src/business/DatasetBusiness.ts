@@ -336,7 +336,7 @@ export class DatasetBusiness {
     static async GetMaximumDatasetVersionOfDataset(DatasetUid: string | null, DatasetId: number | null): Promise<number | null> {
         // Checks that exactly one identifier is given
         if ((DatasetUid === null) === (DatasetId === null)) {
-            throw new Error("GetMaximumDatasetVersionOfDataset: pass either DatasetUid or DatasetId, not both or neither.");
+            throw new Error("No datasetid received.");
         }
 
         const pool = await ConnectionPool;
@@ -357,7 +357,7 @@ export class DatasetBusiness {
             );
 
         if (rows.length === 0) {
-            throw new Error("GetMaximumDatasetVersionOfDataset: unexpected empty result set.");
+            throw new Error("Dataset not found or no dataset version exists.");
         }
 
         const maxVersion = rows[0].max_version;
@@ -1012,23 +1012,23 @@ export class DatasetBusiness {
             return datasetIdOrError;
         }
 
+        const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        const [rows] = await pool.query<DatasetOwnerRow[]>(
-            `SELECT id, created_by, status, processing_status, is_active
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [DatasetUid]
-        );
+        // Checks the latest version isn't queued or processing; a dataset with no version (failed upload) can still be deleted
+        const latestVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(null, datasetId);
 
-        const dataset = rows[0];
+        const version = latestVersion === null ? null : await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, latestVersion);
 
-        if (dataset.processing_status === DatasetProcessingStatus.IN_QUEUE) {
+        if (version === null) {
+            return "Dataset upload had an issue. Please delete this unprocessed dataset and upload it again.";
+        }
+
+        if (version.processing_status === DatasetProcessingStatus.IN_QUEUE) {
             return "Dataset is currently in the processing queue. Try again once it finishes.";
         }
 
-        if (dataset.processing_status === DatasetProcessingStatus.PROCESSING) {
+        if (version.processing_status === DatasetProcessingStatus.PROCESSING) {
             return "Dataset is currently being processed. Try again once it finishes.";
         }
 
@@ -1041,7 +1041,7 @@ export class DatasetBusiness {
 
             await connection.execute(
                 `UPDATE T_DATASET SET is_active = ? WHERE id = ?`,
-                [TrueFalse.False, dataset.id]
+                [TrueFalse.False, datasetId]
             );
 
             // Schedules the deletion; deleting again later just resets the time
@@ -1049,12 +1049,12 @@ export class DatasetBusiness {
                 `INSERT INTO T_DELETED_DATASET (dataset_id, auto_deletion_time)
                  VALUES (?, ?)
                  ON DUPLICATE KEY UPDATE auto_deletion_time = VALUES(auto_deletion_time)`,
-                [dataset.id, autoDeletionTime]
+                [datasetId, autoDeletionTime]
             );
 
             await this.InsertIntoDatasetHistory(
                 connection,
-                dataset.id,
+                datasetId,
                 DatasetActionType.DATASET_DELETION,
                 "Deleted dataset. Moved into recycle bin."
             );

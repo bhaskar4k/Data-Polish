@@ -49,7 +49,6 @@ export interface DatasetDetailItem {
     processingTime: number | null;
     modifiedOn: string | null;
     isActive: boolean;
-    createdBy: number;
 }
 
 export interface DatasetDetailResult {

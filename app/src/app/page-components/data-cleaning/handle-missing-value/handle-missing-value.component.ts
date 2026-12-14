@@ -291,7 +291,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     this.IsColumnListPulledFromDb = false;
     this.columnSubscription?.unsubscribe();
 
-    this.columnSubscription = this.datasetService.GetDetails(datasetUid).subscribe({
+    this.columnSubscription = this.datasetService.GetDetails(datasetUid, 1).subscribe({
       next: response => {
         this.MatProgressBar = false;
 

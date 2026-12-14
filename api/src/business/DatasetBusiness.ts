@@ -365,35 +365,53 @@ export class DatasetBusiness {
     }
 
 
-    /* Returns the dataset's details and its columns, or an error message. */
-    static async GetDetails(UserId: number, DatasetUid: string): Promise<DatasetDetailResult | string> {
+    /* Returns the details and columns of one version of a dataset, or an error message.
+    Upload fields come from T_DATASET; size, row count and processing fields come from the version. */
+    static async GetDetails(UserId: number, DatasetUid: string, DatasetVersion: number): Promise<DatasetDetailResult | string> {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
         }
 
+        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+            return "A valid dataset version is required.";
+        }
+
         const pool = await ConnectionPool;
 
+        // Reads the upload details of the dataset together with the requested version
         const [datasetRows] = await pool.query<DatasetDetailRow[]>(
-            `SELECT id, dataset_uid, filename, extension, filesize, status,
-                    initiated_on, upload_completed_on, uploading_time,
-                    row_count, is_processed, processing_status,
-                    processing_initiated_on, processing_completed_on, processing_time,
-                    created_by, created_on, modified_on, is_active
+            `SELECT T_DATASET.id, T_DATASET.dataset_uid, T_DATASET.filename, T_DATASET.extension,
+                    T_DATASET.status, T_DATASET.initiated_on, T_DATASET.upload_completed_on,
+                    T_DATASET.uploading_time, T_DATASET.created_on,
+                    T_DATASET.modified_on, T_DATASET.is_active,
+                    T_DATASET_VERSION.id AS dataset_version_id, T_DATASET_VERSION.filesize,
+                    T_DATASET_VERSION.row_count, T_DATASET_VERSION.is_processed,
+                    T_DATASET_VERSION.processing_status, T_DATASET_VERSION.processing_initiated_on,
+                    T_DATASET_VERSION.processing_completed_on, T_DATASET_VERSION.processing_time
              FROM T_DATASET
-             WHERE dataset_uid = ?
+             INNER JOIN T_DATASET_VERSION
+                ON T_DATASET_VERSION.dataset_id = T_DATASET.id
+               AND T_DATASET_VERSION.version = ?
+             WHERE T_DATASET.dataset_uid = ?
              LIMIT 1`,
-            [DatasetUid]
+            [DatasetVersion, DatasetUid]
         );
+
+        // The dataset exists (ownership was checked), so no row means the version is missing
+        if (datasetRows.length === 0) {
+            return "Dataset version not found.";
+        }
 
         const row = datasetRows[0];
 
+        // Reads the columns of this version
         const [columnRows] = await pool.query<DatasetColumnRow[]>(
             `SELECT id, column_name, type, nullable, unique_count, null_value_count, modified_on
              FROM T_COLUMN
-             WHERE dataset_id = ?
+             WHERE dataset_id = ? AND dataset_version_id = ?
              ORDER BY id ASC`,
-            [row.id]
+            [row.id, row.dataset_version_id]
         );
 
         const dataset: DatasetDetailItem = {
@@ -413,8 +431,7 @@ export class DatasetBusiness {
             processingCompletedOn: row.processing_completed_on,
             processingTime: row.processing_time === null ? null : Number(row.processing_time),
             modifiedOn: row.modified_on,
-            isActive: row.is_active === TrueFalse.True,
-            createdBy: Number(row.created_by)
+            isActive: row.is_active === TrueFalse.True
         };
 
         // Columns are created when processing completes, so that time is their created_on

@@ -431,11 +431,16 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   }
 
   private Load(datasetUid: string): void {
+    // Details are per version, so nothing loads until a version is picked
+    if (!this.SelectedVersion) {
+      return;
+    }
+
     this.MatProgressBar = true;
 
     this.detailSubscription?.unsubscribe();
 
-    this.detailSubscription = this.datasetService.GetDetails(datasetUid).subscribe({
+    this.detailSubscription = this.datasetService.GetDetails(datasetUid, Number(this.SelectedVersion.id)).subscribe({
       next: response => {
         this.MatProgressBar = false;
 

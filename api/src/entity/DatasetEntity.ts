@@ -86,6 +86,7 @@ export interface DatasetNameRow extends RowDataPacket {
 
 export interface DatasetDetailRow extends RowDataPacket {
     id: number;
+    dataset_version_id: number;
     dataset_uid: string;
     filename: string;
     extension: string;
@@ -145,7 +146,6 @@ export interface DatasetDetailItem {
     processingTime: number | null;
     modifiedOn: Date | null;
     isActive: boolean;
-    createdBy: number;
 }
 
 export interface DatasetDetailResult {

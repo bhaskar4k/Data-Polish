@@ -110,14 +110,15 @@ export class DatasetController {
     }
 
 
-    /* Returns a dataset's details and columns. */
+    /* Returns the details and columns of one version of a dataset. */
     static async GetDetails(req: Request, res: Response): Promise<void> {
         try {
             await Logger.Info("GetDatasetDetails -> Called", req.UserData?.id);
 
             const datasetUid = String(req.params.datasetUid ?? "").trim();
+            const datasetVersion = Number(req.params.datasetVersion);
 
-            const result = await DatasetBusiness.GetDetails(Number(req.UserData!.id), datasetUid);
+            const result = await DatasetBusiness.GetDetails(Number(req.UserData!.id), datasetUid, datasetVersion);
 
             if (typeof result === "string") {
                 res.status(HttpStatusCode.OK).json(new ErrorDto(false, result, HttpStatusCode.BAD_REQUEST));

@@ -75,6 +75,13 @@
                     <th mat-header-cell *matHeaderCellDef>Action</th>
                     <td mat-cell *matCellDef="let row">
                         <div class="app-table-actions">
+                            <button type="button" class="app-table-action text-warning" matTooltip="Process dataset"
+                                matTooltipPosition="above" aria-label="Process dataset" *ngIf="CanProcess(row)"
+                                [disabled]="ProcessingUids.has(row.datasetUid) || MatProgressBar"
+                                (click)="OnProcess(row.datasetUid)">
+                                <i class="bi bi-cpu"></i>
+                            </button>
+
                             <button type="button" class="app-table-action text-info"
                                 matTooltip="View dataset details and manage columns" matTooltipPosition="above"
                                 aria-label="View details" (click)="OnInfo(row.datasetUid)">
@@ -99,13 +106,6 @@
                                 matTooltipPosition="above" aria-label="Rename dataset"
                                 [disabled]="RenamingUids.has(row.datasetUid) || MatProgressBar" (click)="OnEdit(row)">
                                 <i class="bi bi-pencil-square"></i>
-                            </button>
-
-                            <button type="button" class="app-table-action text-warning" matTooltip="Process dataset"
-                                matTooltipPosition="above" aria-label="Process dataset" *ngIf="CanProcess(row)"
-                                [disabled]="ProcessingUids.has(row.datasetUid) || MatProgressBar"
-                                (click)="OnProcess(row.datasetUid)">
-                                <i class="bi bi-cpu"></i>
                             </button>
 
                             <button type="button" class="app-table-action text-danger" matTooltip="Delete dataset"

@@ -138,7 +138,6 @@ export class DatasetController {
     }
 
 
-
     /* Returns dropdown items for the dataset's versions, from version 1 up to its highest version. */
     static async GetDatasetVersionDropdownList(req: Request, res: Response): Promise<void> {
         try {

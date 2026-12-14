@@ -55,7 +55,7 @@ export function BuildIngestVersionedFilePath(DatasetUid: string, DatasetVersion:
 
 /* Returns the version label for a dataset version, e.g. "V-1". */
 export function GenerateDatasetVersionLabel(DatasetVersion: number): string {
-    return "V-" + DatasetVersion.toString();
+    return "Version - " + DatasetVersion.toString();
 }
 
 

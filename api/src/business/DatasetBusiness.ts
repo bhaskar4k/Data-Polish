@@ -1,5 +1,5 @@
 import fs from "fs";
-import { ResultSetHeader } from "mysql2";
+import { ResultSetHeader, RowDataPacket } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
@@ -328,6 +328,40 @@ export class DatasetBusiness {
         );
 
         return null;
+    }
+
+
+    /* Returns the highest version number of a dataset, found by DatasetUid or by DatasetId (pass exactly one).
+    Returns null if the dataset has no version rows. */
+    static async GetMaximumDatasetVersionOfDataset(DatasetUid: string | null, DatasetId: number | null): Promise<number | null> {
+        // Checks that exactly one identifier is given
+        if ((DatasetUid === null) === (DatasetId === null)) {
+            throw new Error("GetMaximumDatasetVersionOfDataset: pass either DatasetUid or DatasetId, not both or neither.");
+        }
+
+        const pool = await ConnectionPool;
+
+        // Reads the highest version, by dataset id directly or through the dataset uid
+        const [rows] = DatasetId !== null
+            ? await pool.query<RowDataPacket[]>(
+                `SELECT MAX(version) AS max_version
+                 FROM T_DATASET_VERSION
+                 WHERE dataset_id = ?`,
+                [DatasetId]
+            )
+            : await pool.query<RowDataPacket[]>(
+                `SELECT MAX(version) AS max_version
+                 FROM T_DATASET_VERSION
+                 WHERE dataset_id = (SELECT id FROM T_DATASET WHERE dataset_uid = ? LIMIT 1)`,
+                [DatasetUid]
+            );
+
+        if (rows.length === 0) {
+            throw new Error("GetMaximumDatasetVersionOfDataset: unexpected empty result set.");
+        }
+
+        const maxVersion = rows[0].max_version;
+        return maxVersion === null ? null : Number(maxVersion);
     }
 
 

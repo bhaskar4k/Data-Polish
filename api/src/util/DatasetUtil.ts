@@ -52,6 +52,24 @@ export function BuildIngestVersionedFilePath(DatasetUid: string, DatasetVersion:
 }
 
 
+/ * Returns the version label for a dataset version, e.g. "V-1". */
+export function GenerateDatasetVersionLabel(DatasetVersion: number): string {
+    return "V-" + DatasetVersion.toString();
+}
+
+
+/* Returns the version labels from V1 up to the given maximum version, e.g. ["V1", "V2"]. */
+export function GenerateDatasetVersionList(MaximumDatasetVersion: number): string[] {
+    const VersionArray: string[] = [];
+
+    for (let i = 1; i <= MaximumDatasetVersion; i++) {
+        VersionArray.push(GenerateDatasetVersionLabel(i));
+    }
+
+    return VersionArray;
+}
+
+
 /* Returns the temp folder for a user's generated download files of a dataset. */
 export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: string): string {
     return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "IngestedDataset");

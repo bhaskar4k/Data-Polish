@@ -7,6 +7,9 @@ import { SuccessDto } from "../dto/SuccessDto";
 import { ErrorDto } from "../dto/ErrorDto";
 import { HttpStatusCode } from "../enum/HttpStatusCode";
 import { Logger } from "../log/Logger";
+import { CommonBusiness } from "../business/CommonBusiness";
+import { Status } from "../enum/CommonEnum";
+import { GenerateDatasetVersionList } from "../util/DatasetUtil";
 
 const DefaultPageSize = 5;
 const MaxPageSize = 100;
@@ -129,6 +132,37 @@ export class DatasetController {
 
             res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
                 new ErrorDto(null, "An unexpected error occurred while fetching the dataset details.", HttpStatusCode.INTERNAL_SERVER_ERROR)
+            );
+        }
+    }
+
+
+    /* Returns the dataset's version labels, from V1 up to its highest version. */
+    static async GetDatasetVersionList(req: Request, res: Response): Promise<void> {
+        try {
+            await Logger.Info("GetDatasetVersionList -> Called", req.UserData?.id);
+
+            const datasetUid = String(req.params.datasetUid ?? "").trim();
+
+            // Checks the dataset exists, is active and belongs to the user
+            const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(datasetUid, Number(req.UserData!.id), Status.Active);
+            if (typeof datasetIdOrError === "string") {
+                res.status(HttpStatusCode.OK).json(new ErrorDto(false, datasetIdOrError, HttpStatusCode.BAD_REQUEST));
+                return;
+            }
+
+            // Builds V1..Vn from the highest version (no versions gives an empty list)
+            const maximumDatasetVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(datasetUid, null);
+            const result = GenerateDatasetVersionList(maximumDatasetVersion ?? 0);
+
+            res.status(HttpStatusCode.OK).json(
+                new SuccessDto(result, "Dataset versions retrieved successfully.", HttpStatusCode.OK)
+            );
+        } catch (error) {
+            await Logger.Error("Get Dataset Version List Error", error, req.UserData?.id);
+
+            res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
+                new ErrorDto(null, "An unexpected error occurred while fetching the dataset versions.", HttpStatusCode.INTERNAL_SERVER_ERROR)
             );
         }
     }

@@ -13,7 +13,7 @@ import { DatasetColumnItem, DatasetDetailItem, DatasetDownloadPlan } from '../..
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL } from '../../../enums/dataset-processing-status.enum';
 import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
-import { GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
+import { FormatBytes, GetFileIconByExtension } from '../../../common/FileUtil';
 import { FormatDuration } from '../../../common/CommonUtil';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
@@ -38,7 +38,7 @@ import { DatasetVersionSelectionComponent } from '../../../page-components-share
 export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   readonly ColumnColumns = ['id', 'columnName', 'type', 'nullable', 'uniqueCount', 'nullValueCount', 'nullPercentage', 'createdOn', 'modifiedOn', 'action'];
   readonly DateFormat = DateFormat;
-  readonly ReadableSize = GetReadableFileSize;
+  readonly FormatBytes = FormatBytes;
   readonly FileIcon = GetFileIconByExtension;
   readonly Duration = FormatDuration;
   readonly PageSizeOptions = [5, 10, 25, 50, 100];

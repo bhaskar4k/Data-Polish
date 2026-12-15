@@ -33,6 +33,40 @@
     white-space: normal !important;
 }
 
+/* Closed detail rows show no border line */
+.version-detail-row:not(.version-detail-row-open) .version-detail-cell {
+    border-bottom-width: 0;
+}
+
+/* Closed detail rows don't take the row hover colour */
+.version-detail-row:hover {
+    background-color: transparent !important;
+}
+
+/* Slides the versions table open and closed by animating its height from 0 to its content height */
+.version-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 0.3s ease, opacity 0.25s ease;
+}
+
+.version-collapse.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+.version-collapse-inner {
+    min-height: 0;
+    overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .version-collapse {
+        transition: none;
+    }
+}
+
 .version-detail {
     padding: 0.75rem 1rem 1rem 3rem;
     background-color: #0f141b;

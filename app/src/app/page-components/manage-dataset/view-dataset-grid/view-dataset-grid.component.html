@@ -135,80 +135,85 @@
                 <ng-container matColumnDef="versionDetail">
                     <td mat-cell *matCellDef="let row" [attr.colspan]="DisplayedColumns.length"
                         class="version-detail-cell">
-                        @if (ExpandedUid === row.datasetUid) {
-                        <div class="version-detail">
-                            <table mat-table class="app-table version-table" [dataSource]="row.versions">
+                        <div class="version-collapse" [class.open]="ExpandedUid === row.datasetUid"
+                            [attr.aria-hidden]="ExpandedUid !== row.datasetUid">
+                            <div class="version-collapse-inner">
+                                <div class="version-detail">
+                                    <table mat-table class="app-table version-table" [dataSource]="row.versions">
 
-                                <ng-container matColumnDef="version">
-                                    <th mat-header-cell *matHeaderCellDef>Version</th>
-                                    <td mat-cell *matCellDef="let v">{{ v.versionLabel }}</td>
-                                </ng-container>
+                                        <ng-container matColumnDef="version">
+                                            <th mat-header-cell *matHeaderCellDef>Version</th>
+                                            <td mat-cell *matCellDef="let v">{{ v.versionLabel }}</td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="previousVersion">
-                                    <th mat-header-cell *matHeaderCellDef>Previous Version</th>
-                                    <td mat-cell *matCellDef="let v">{{ v.previousVersion ?? '-' }}</td>
-                                </ng-container>
+                                        <ng-container matColumnDef="previousVersion">
+                                            <th mat-header-cell *matHeaderCellDef>Previous Version</th>
+                                            <td mat-cell *matCellDef="let v">{{ v.previousVersion ?? '-' }}</td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="rowCount">
-                                    <th mat-header-cell *matHeaderCellDef>Row Count</th>
-                                    <td mat-cell *matCellDef="let v">{{ v.rowCount === null ? '-' : (v.rowCount |
-                                        number) }}
-                                    </td>
-                                </ng-container>
+                                        <ng-container matColumnDef="rowCount">
+                                            <th mat-header-cell *matHeaderCellDef>Row Count</th>
+                                            <td mat-cell *matCellDef="let v">{{ v.rowCount === null ? '-' : (v.rowCount
+                                                |
+                                                number) }}
+                                            </td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="fileSize">
-                                    <th mat-header-cell *matHeaderCellDef>File Size</th>
-                                    <td mat-cell *matCellDef="let v">{{ v.fileSize === null ? '-' :
-                                        ReadableSize(v.fileSize) }}</td>
-                                </ng-container>
+                                        <ng-container matColumnDef="fileSize">
+                                            <th mat-header-cell *matHeaderCellDef>File Size</th>
+                                            <td mat-cell *matCellDef="let v">{{ v.fileSize === null ? '-' :
+                                                ReadableSize(v.fileSize) }}</td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="isProcessed">
-                                    <th mat-header-cell *matHeaderCellDef>Is Processed</th>
-                                    <td mat-cell *matCellDef="let v">
-                                        <i class="bi" [class]="v.isProcessed
+                                        <ng-container matColumnDef="isProcessed">
+                                            <th mat-header-cell *matHeaderCellDef>Is Processed</th>
+                                            <td mat-cell *matCellDef="let v">
+                                                <i class="bi" [class]="v.isProcessed
                                             ? 'bi bi-check-circle-fill text-success'
                                             : 'bi bi-x-circle-fill text-secondary'"></i>
-                                    </td>
-                                </ng-container>
+                                            </td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="processingStatus">
-                                    <th mat-header-cell *matHeaderCellDef>Processing Status</th>
-                                    <td mat-cell *matCellDef="let v">
-                                        <span class="app-badge"
-                                            [class]="GetProcessingStatus(v.processingStatus).color">{{
-                                            GetProcessingStatus(v.processingStatus).label }}</span>
-                                    </td>
-                                </ng-container>
+                                        <ng-container matColumnDef="processingStatus">
+                                            <th mat-header-cell *matHeaderCellDef>Processing Status</th>
+                                            <td mat-cell *matCellDef="let v">
+                                                <span class="app-badge"
+                                                    [class]="GetProcessingStatus(v.processingStatus).color">{{
+                                                    GetProcessingStatus(v.processingStatus).label }}</span>
+                                            </td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="processingInitiatedOn">
-                                    <th mat-header-cell *matHeaderCellDef>Processing Initiated On</th>
-                                    <td mat-cell *matCellDef="let v">{{ v.processingInitiatedOn ?
-                                        (v.processingInitiatedOn |
-                                        date: DateFormat) : '-' }}</td>
-                                </ng-container>
+                                        <ng-container matColumnDef="processingInitiatedOn">
+                                            <th mat-header-cell *matHeaderCellDef>Processing Initiated On</th>
+                                            <td mat-cell *matCellDef="let v">{{ v.processingInitiatedOn ?
+                                                (v.processingInitiatedOn |
+                                                date: DateFormat) : '-' }}</td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="processingCompletedOn">
-                                    <th mat-header-cell *matHeaderCellDef>Processing Completed On</th>
-                                    <td mat-cell *matCellDef="let v">{{ v.processingCompletedOn ?
-                                        (v.processingCompletedOn |
-                                        date: DateFormat) : '-' }}</td>
-                                </ng-container>
+                                        <ng-container matColumnDef="processingCompletedOn">
+                                            <th mat-header-cell *matHeaderCellDef>Processing Completed On</th>
+                                            <td mat-cell *matCellDef="let v">{{ v.processingCompletedOn ?
+                                                (v.processingCompletedOn |
+                                                date: DateFormat) : '-' }}</td>
+                                        </ng-container>
 
-                                <ng-container matColumnDef="processingTime">
-                                    <th mat-header-cell *matHeaderCellDef>Processing Time</th>
-                                    <td mat-cell *matCellDef="let v">{{ Duration(v.processingTime) }}</td>
-                                </ng-container>
+                                        <ng-container matColumnDef="processingTime">
+                                            <th mat-header-cell *matHeaderCellDef>Processing Time</th>
+                                            <td mat-cell *matCellDef="let v">{{ Duration(v.processingTime) }}</td>
+                                        </ng-container>
 
-                                <tr mat-header-row *matHeaderRowDef="VersionColumns"></tr>
-                                <tr mat-row *matRowDef="let v; columns: VersionColumns"></tr>
+                                        <tr mat-header-row *matHeaderRowDef="VersionColumns"></tr>
+                                        <tr mat-row *matRowDef="let v; columns: VersionColumns"></tr>
 
-                                <tr class="mat-mdc-no-data-row" *matNoDataRow>
-                                    <td class="mat-mdc-cell" [attr.colspan]="VersionColumns.length">No versions found.
-                                    </td>
-                                </tr>
-                            </table>
+                                        <tr class="mat-mdc-no-data-row" *matNoDataRow>
+                                            <td class="mat-mdc-cell" [attr.colspan]="VersionColumns.length">No versions
+                                                found.
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
-                        }
                     </td>
                 </ng-container>
 
@@ -216,7 +221,7 @@
                 <tr mat-row *matRowDef="let row; columns: DisplayedColumns"
                     [class.expanded-row]="ExpandedUid === row.datasetUid"></tr>
                 <tr mat-row *matRowDef="let row; columns: ['versionDetail']" class="version-detail-row"
-                    [class.d-none]="ExpandedUid !== row.datasetUid"></tr>
+                    [class.version-detail-row-open]="ExpandedUid === row.datasetUid"></tr>
 
                 <tr class="mat-mdc-no-data-row" *matNoDataRow>
                     <td class="mat-mdc-cell" [attr.colspan]="DisplayedColumns.length">

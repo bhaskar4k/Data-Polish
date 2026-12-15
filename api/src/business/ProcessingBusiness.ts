@@ -82,24 +82,38 @@ export class ProcessingBusiness {
     }
 
 
-    /* Marks the dataset version as FAILED and adds a history row with DatasetHistoryMessage in one transaction. */
-    static async MarkDatasetProcessingFailed(DatasetId: number, DatasetVersionId: number, DatasetHistoryMessage: string): Promise<void> {
+    /* Marks the dataset version as FAILED and adds a history row with DatasetHistoryMessage in one transaction.
+    With DeleteVersion, deletes the version row and its T_COLUMN rows instead of marking it FAILED. */
+    static async MarkDatasetProcessingFailed(DatasetId: number, DatasetVersionId: number, DatasetHistoryMessage: string, DeleteVersion: boolean = false): Promise<void> {
         const pool = await ConnectionPool;
         const connection = await pool.getConnection();
 
         try {
-            await Logger.Info(`MarkDatasetProcessingFailed: marking dataset ${DatasetId} version row ${DatasetVersionId} as FAILED.`);
+            await Logger.Info(`MarkDatasetProcessingFailed: ${DeleteVersion ? "deleting" : "marking as FAILED"} dataset ${DatasetId} version row ${DatasetVersionId}.`);
 
             await connection.beginTransaction();
 
-            await connection.execute(
-                `UPDATE T_DATASET_VERSION
-                 SET processing_status = ?,
-                     processing_completed_on = NOW(3),
-                     processing_time = TIMESTAMPDIFF(MICROSECOND, processing_initiated_on, NOW(3)) DIV 1000
-                 WHERE id = ?`,
-                [DatasetProcessingStatus.FAILED, DatasetVersionId]
-            );
+            if (DeleteVersion) {
+                // Deletes any columns saved for the failed version, then the version row itself
+                await connection.execute(
+                    `DELETE FROM T_COLUMN WHERE dataset_id = ? AND dataset_version_id = ?`,
+                    [DatasetId, DatasetVersionId]
+                );
+
+                await connection.execute(
+                    `DELETE FROM T_DATASET_VERSION WHERE id = ? AND dataset_id = ?`,
+                    [DatasetVersionId, DatasetId]
+                );
+            } else {
+                await connection.execute(
+                    `UPDATE T_DATASET_VERSION
+                     SET processing_status = ?,
+                         processing_completed_on = NOW(3),
+                         processing_time = TIMESTAMPDIFF(MICROSECOND, processing_initiated_on, NOW(3)) DIV 1000
+                     WHERE id = ?`,
+                    [DatasetProcessingStatus.FAILED, DatasetVersionId]
+                );
+            }
 
             await DatasetBusiness.InsertIntoDatasetHistory(
                 connection,
@@ -110,7 +124,7 @@ export class ProcessingBusiness {
 
             await connection.commit();
 
-            await Logger.Info(`MarkDatasetProcessingFailed: dataset ${DatasetId} version row ${DatasetVersionId} marked as FAILED.`);
+            await Logger.Info(`MarkDatasetProcessingFailed: dataset ${DatasetId} version row ${DatasetVersionId} ${DeleteVersion ? "deleted" : "marked as FAILED"}.`);
         } catch (error) {
             try { await connection.rollback(); } catch { /* ignore */ }
             await Logger.Error(`MarkDatasetProcessingFailed: failed for dataset ${DatasetId} version row ${DatasetVersionId}.`, error);
@@ -439,9 +453,14 @@ export class ProcessingBusiness {
                 userId
             );
         } catch (error) {
-            // Marks the version FAILED only if it was found
+            // Deletes the temporary version and its columns, only if it was found
             if (datasetVersionId !== null) {
-                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId, `Column renaming has been failed for ${versionLabel}.`);
+                await ProcessingBusiness.MarkDatasetProcessingFailed(
+                    DatasetId,
+                    datasetVersionId,
+                    `Column renaming has been failed for ${versionLabel}. Deleting temporarily created ${versionLabel}.`,
+                    true
+                );
             }
             await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column renaming failed.`, error, userId);
         }
@@ -564,9 +583,14 @@ export class ProcessingBusiness {
                 userId
             );
         } catch (error) {
-            // Marks the version FAILED only if it was found
+            // Deletes the temporary version and its columns, only if it was found
             if (datasetVersionId !== null) {
-                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId, `Column deletion has been failed for ${versionLabel}.`);
+                await ProcessingBusiness.MarkDatasetProcessingFailed(
+                    DatasetId,
+                    datasetVersionId,
+                    `Column deletion has been failed for ${versionLabel}. Deleting temporarily created ${versionLabel}.`,
+                    true
+                );
             }
             await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column deletion failed.`, error, userId);
         }

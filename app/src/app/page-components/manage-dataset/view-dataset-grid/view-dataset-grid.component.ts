@@ -11,7 +11,7 @@ import { DatasetService } from '../../../services/dataset.service';
 import { DatasetItem } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL, DatasetProcessingStatus } from '../../../enums/dataset-processing-status.enum';
-import { GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
+import { FormatBytes, GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
 import { FormatDuration } from '../../../common/CommonUtil';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
@@ -30,6 +30,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 })
 export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   readonly DisplayedColumns = [
+    'expand',
     'fileName',
     'extension',
     'status',
@@ -39,12 +40,27 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     'action'
   ];
 
+  readonly VersionColumns = [
+    'version',
+    'previousVersion',
+    'rowCount',
+    'fileSize',
+    'isProcessed',
+    'processingStatus',
+    'processingInitiatedOn',
+    'processingCompletedOn',
+    'processingTime'
+  ];
+
+  // Dataset whose versions table is open; only one can be open at a time
+  ExpandedUid: string | null = null;
+
   ProcessingUids = new Set<string>();
   DeletingUids = new Set<string>();
   RenamingUids = new Set<string>();
   DownloadingUids = new Set<string>();
   readonly DateFormat = DateFormat;
-  readonly ReadableSize = GetReadableFileSize;
+  readonly ReadableSize = FormatBytes;
   readonly FileIcon = GetFileIconByExtension;
   readonly Duration = FormatDuration;
   readonly PageSizeOptions = [10, 25, 50, 100];
@@ -105,6 +121,11 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   CanDelete(row: DatasetItem): boolean {
     return row.isActive && row.processingStatus !== DatasetProcessingStatus.IN_QUEUE &&
       row.processingStatus !== DatasetProcessingStatus.PROCESSING;
+  }
+
+  // Opens this dataset's versions and closes any other open one; clicking an open one closes it
+  OnToggleVersions(row: DatasetItem): void {
+    this.ExpandedUid = this.ExpandedUid === row.datasetUid ? null : row.datasetUid;
   }
 
   OnPageChange(event: PageEvent): void {

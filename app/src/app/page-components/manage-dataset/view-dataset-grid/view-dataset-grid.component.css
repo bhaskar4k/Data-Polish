@@ -1,0 +1,46 @@
+/* Narrow first column for the +/- toggle */
+.expand-cell {
+    width: 48px;
+    padding-left: 8px !important;
+    padding-right: 0 !important;
+}
+
+.expand-toggle i {
+    font-size: 1rem;
+    color: #9ca3af;
+}
+
+.expand-toggle:hover i {
+    color: #e5e7eb;
+}
+
+/* Highlights the dataset row whose versions are open */
+.expanded-row {
+    background-color: rgba(59, 130, 246, 0.08);
+}
+
+.expanded-row .expand-toggle i {
+    color: #60a5fa;
+}
+
+/* The detail row holds the versions table and has no padding of its own */
+.version-detail-row {
+    height: 0 !important;
+}
+
+.version-detail-cell {
+    padding: 0 !important;
+    white-space: normal !important;
+}
+
+.version-detail {
+    padding: 0.75rem 1rem 1rem 3rem;
+    background-color: #0f141b;
+    border-left: 3px solid #3b82f6;
+    overflow-x: auto;
+}
+
+.version-table {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 0.375rem;
+}

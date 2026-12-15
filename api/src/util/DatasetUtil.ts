@@ -49,7 +49,7 @@ export function BuildIngestFilePath(DatasetUid: string): string {
 
 /* Returns the path of a dataset version's processed parquet file. */
 export function BuildIngestVersionedFilePath(DatasetUid: string, DatasetVersion: number): string {
-    return path.join(path.resolve(INGEST_UPLOAD_PATH!), DatasetUid, DatasetVersion.toString(), `${UploadedFileName}.parquet`);
+    return path.join(path.resolve(INGEST_UPLOAD_PATH!), DatasetUid, `V_${DatasetVersion.toString()}.parquet`);
 }
 
 

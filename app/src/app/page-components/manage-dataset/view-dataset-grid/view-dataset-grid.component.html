@@ -96,10 +96,9 @@
                     </td>
                 </ng-container>
 
-                <ng-container matColumnDef="modifiedOn">
-                    <th mat-header-cell *matHeaderCellDef>Modified On</th>
-                    <td mat-cell *matCellDef="let row">{{ row.modifiedOn ? (row.modifiedOn | date: DateFormat) : '-' }}
-                    </td>
+                <ng-container matColumnDef="versionCount">
+                    <th mat-header-cell *matHeaderCellDef>Version Count</th>
+                    <td mat-cell *matCellDef="let row">{{ row.versions.length }}</td>
                 </ng-container>
 
                 <ng-container matColumnDef="action">

@@ -185,6 +185,25 @@ export class UploadBusiness {
         }
 
         const pool = await ConnectionPool;
+
+        // Looks up the dataset id for the version and history rows
+        const [ownerRows] = await pool.query<DatasetOwnerIdRow[]>(
+            `SELECT id, created_by, is_active
+             FROM T_DATASET
+             WHERE dataset_uid = ?
+             LIMIT 1`,
+            [UploadId]
+        );
+
+        if (ownerRows.length === 0) {
+            return "Dataset not found.";
+        }
+
+        const dataset = ownerRows[0];
+
+        // Takes the first version from the version counter
+        const newVersion = await DatasetBusiness.GetNextDatasetVersion(pool, dataset.id, dataset.created_by);
+
         const connection = await pool.getConnection();
 
         try {
@@ -205,29 +224,14 @@ export class UploadBusiness {
                 return "Dataset not found.";
             }
 
-            // Looks up the dataset id for the history row
-            const [ownerRows] = await connection.query<DatasetOwnerIdRow[]>(
-                `SELECT id, created_by, is_active
-                 FROM T_DATASET
-                 WHERE dataset_uid = ?
-                 LIMIT 1`,
-                [UploadId]
-            );
-
-            if (ownerRows.length === 0) {
-                throw new Error("Dataset not found.");
-            }
-
-            const dataset = ownerRows[0];
-
-            // Adds version 1 of the dataset, not processed yet (row count is set when processing runs)
+            // Adds the first version of the dataset, not processed yet (row count is set when processing runs)
             await connection.execute(
                 `INSERT INTO T_DATASET_VERSION
                     (dataset_id, version, supersedes_id,
                      is_processed, processing_status, processing_initiated_on,
                      processing_completed_on, processing_time, created_by)
-                 VALUES (?, 1, NULL, ?, ?, NULL, NULL, NULL, ?)`,
-                [dataset.id, TrueFalse.False, DatasetProcessingStatus.NOT_INITIATED, dataset.created_by]
+                 VALUES (?, ?, NULL, ?, ?, NULL, NULL, NULL, ?)`,
+                [dataset.id, newVersion, TrueFalse.False, DatasetProcessingStatus.NOT_INITIATED, dataset.created_by]
             );
 
             await DatasetBusiness.InsertIntoDatasetHistory(

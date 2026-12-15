@@ -88,6 +88,52 @@ export class DatasetBusiness {
     }
 
 
+    /* Adds 1 to the dataset's version counter in its own transaction, commits it and returns the new version.
+    Creates the counter row on first use, starting from the dataset's highest existing version. */
+    static async GetNextDatasetVersion(pool: Pool, DatasetId: number, CreatedBy: number): Promise<number> {
+        const connection = await pool.getConnection();
+        try {
+            await connection.beginTransaction();
+
+            // Locks the dataset row so two requests can't take the same version
+            await connection.query(`SELECT id FROM T_DATASET WHERE id = ? FOR UPDATE`, [DatasetId]);
+
+            const [updateResult] = await connection.execute<ResultSetHeader>(
+                `UPDATE T_DATASET_VERSION_COUNTER
+                 SET version = version + 1, modified_on = NOW(3)
+                 WHERE dataset_id = ? AND is_active = ?`,
+                [DatasetId, TrueFalse.True]
+            );
+
+            // Creates the counter row when the dataset has none yet
+            if (updateResult.affectedRows === 0) {
+                await connection.execute(
+                    `INSERT INTO T_DATASET_VERSION_COUNTER (dataset_id, version, created_by)
+                     SELECT ?, COALESCE(MAX(version), 0) + 1, ?
+                     FROM T_DATASET_VERSION
+                     WHERE dataset_id = ?`,
+                    [DatasetId, CreatedBy, DatasetId]
+                );
+            }
+
+            // Reads back the updated counter
+            const [counterRows] = await connection.query<(RowDataPacket & { version: number })[]>(
+                `SELECT version FROM T_DATASET_VERSION_COUNTER WHERE dataset_id = ? AND is_active = ? LIMIT 1`,
+                [DatasetId, TrueFalse.True]
+            );
+
+            await connection.commit();
+
+            return Number(counterRows[0].version);
+        } catch (error) {
+            try { await connection.rollback(); } catch { /* ignore */ }
+            throw error;
+        } finally {
+            connection.release();
+        }
+    }
+
+
     /* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
     static async SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
         const channel = GetRabbitMqChannel();
@@ -928,18 +974,14 @@ export class DatasetBusiness {
             return `A column named [${trimmed}] already exists in this dataset version.`;
         }
 
-        let newVersion: number;
+        // Takes the next version from the version counter
+        const newVersion = await DatasetBusiness.GetNextDatasetVersion(pool, datasetId, UserId);
+
         const connection = await pool.getConnection();
         try {
             await connection.beginTransaction();
 
-            // Locks the dataset row so two requests can't take the same next version
-            await connection.query(`SELECT id FROM T_DATASET WHERE id = ? FOR UPDATE`, [datasetId]);
-
-            const maxVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(null, datasetId);
-            newVersion = (maxVersion ?? 0) + 1;
-
-            // Inserts the next version IN_QUEUE, copying size and row count from the source version
+            // Inserts the next version IN_QUEUE, superseding the source version
             await connection.execute(
                 `INSERT INTO T_DATASET_VERSION
                     (dataset_id, version, supersedes_id, is_processed, processing_status, created_by)
@@ -1032,16 +1074,12 @@ export class DatasetBusiness {
 
         const columnName = column.column_name;
 
-        let newVersion: number;
+        // Takes the next version from the version counter
+        const newVersion = await DatasetBusiness.GetNextDatasetVersion(pool, datasetId, UserId);
+
         const connection = await pool.getConnection();
         try {
             await connection.beginTransaction();
-
-            // Locks the dataset row so two requests can't take the same next version
-            await connection.query(`SELECT id FROM T_DATASET WHERE id = ? FOR UPDATE`, [datasetId]);
-
-            const maxVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(null, datasetId);
-            newVersion = (maxVersion ?? 0) + 1;
 
             // Inserts the next version IN_QUEUE, superseding the source version
             await connection.execute(

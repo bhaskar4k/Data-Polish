@@ -223,11 +223,11 @@ export class UploadBusiness {
             // Adds version 1 of the dataset, not processed yet (row count is set when processing runs)
             await connection.execute(
                 `INSERT INTO T_DATASET_VERSION
-                    (dataset_id, filesize, row_count, version, supersedes_id,
+                    (dataset_id, version, supersedes_id,
                      is_processed, processing_status, processing_initiated_on,
                      processing_completed_on, processing_time, created_by)
-                 VALUES (?, ?, NULL, 1, NULL, ?, ?, NULL, NULL, NULL, ?)`,
-                [dataset.id, session.fileSize, TrueFalse.False, DatasetProcessingStatus.NOT_INITIATED, dataset.created_by]
+                 VALUES (?, 1, NULL, ?, ?, NULL, NULL, NULL, ?)`,
+                [dataset.id, TrueFalse.False, DatasetProcessingStatus.NOT_INITIATED, dataset.created_by]
             );
 
             await DatasetBusiness.InsertIntoDatasetHistory(

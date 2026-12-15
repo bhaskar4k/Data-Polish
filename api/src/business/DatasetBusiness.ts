@@ -429,7 +429,7 @@ export class DatasetBusiness {
             datasetUid: row.dataset_uid,
             fileName: row.filename,
             extension: row.extension,
-            fileSize: Number(row.filesize),
+            fileSize: row.filesize === null ? null : Number(row.filesize),
             status: row.status,
             uploadInitiatedOn: row.initiated_on,
             uploadCompletedOn: row.upload_completed_on,
@@ -890,8 +890,8 @@ export class DatasetBusiness {
             // Inserts the next version IN_QUEUE, copying size and row count from the source version
             await connection.execute(
                 `INSERT INTO T_DATASET_VERSION
-                    (dataset_id, filesize, row_count, version, supersedes_id, is_processed, processing_status, created_by)
-                 SELECT dataset_id, filesize, row_count, ?, id, ?, ?, ?
+                    (dataset_id, version, supersedes_id, is_processed, processing_status, created_by)
+                 SELECT dataset_id, ?, id, ?, ?, ?
                  FROM T_DATASET_VERSION
                  WHERE id = ?`,
                 [newVersion, TrueFalse.False, DatasetProcessingStatus.IN_QUEUE, UserId, sourceVersion.id]

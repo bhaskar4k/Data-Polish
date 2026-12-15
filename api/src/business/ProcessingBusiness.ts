@@ -171,10 +171,10 @@ export class ProcessingBusiness {
                 );
             }
 
-            // Marks the dataset version PROCESSED with its file size, row and column counts and timings (an unknown size keeps the current filesize)
+            // Marks the dataset version PROCESSED with its file size (null if unknown), row and column counts and timings
             await connection.execute(
                 `UPDATE T_DATASET_VERSION
-                 SET filesize = COALESCE(?, filesize),
+                 SET filesize = ?,
                      row_count = ?,
                      is_processed = ?,
                      processing_status = ?,

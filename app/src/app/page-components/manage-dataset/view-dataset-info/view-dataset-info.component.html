@@ -132,7 +132,7 @@
 
         <div class="app-detail-cell">
             <div class="app-detail-label">File Size</div>
-            <div class="app-detail-value">{{ FormatBytes(D.fileSize.toString()) }}</div>
+            <div class="app-detail-value">{{ FormatBytes(D.fileSize === null ? null : D.fileSize.toString()) }}</div>
         </div>
 
         <div class="app-detail-cell">

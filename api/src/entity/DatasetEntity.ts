@@ -90,7 +90,7 @@ export interface DatasetDetailRow extends RowDataPacket {
     dataset_uid: string;
     filename: string;
     extension: string;
-    filesize: string | number;
+    filesize: string | number | null;
     status: number;
     initiated_on: Date;
     upload_completed_on: Date | null;
@@ -132,7 +132,7 @@ export interface DatasetDetailItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
+    fileSize: number | null;
     status: number;
     uploadInitiatedOn: Date;
     uploadCompletedOn: Date | null;

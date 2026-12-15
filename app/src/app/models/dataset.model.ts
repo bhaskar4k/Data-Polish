@@ -35,7 +35,7 @@ export interface DatasetDetailItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
+    fileSize: number | null;
     status: number;
     uploadInitiatedOn: string;
     uploadCompletedOn: string | null;

@@ -119,13 +119,6 @@
                                 <i class="bi bi-clipboard-data"></i>
                             </button>
 
-                            <button type="button" class="app-table-action text-primary"
-                                matTooltip="Preview top N rows of dataset" matTooltipPosition="above"
-                                aria-label="Preview dataset" *ngIf="CanPreview(row)" [disabled]="MatProgressBar"
-                                (click)="OnPreview(row)">
-                                <i class="bi bi-eye-fill"></i>
-                            </button>
-
                             <button type="button" class="app-table-action text-info" matTooltip="Download dataset"
                                 matTooltipPosition="above" aria-label="Download dataset" *ngIf="CanDownload(row)"
                                 [disabled]="DownloadingUids.has(row.datasetUid) || MatProgressBar"
@@ -217,6 +210,25 @@
                                         <ng-container matColumnDef="processingTime">
                                             <th mat-header-cell *matHeaderCellDef>Processing Time</th>
                                             <td mat-cell *matCellDef="let v">{{ Duration(v.processingTime) }}</td>
+                                        </ng-container>
+
+                                        <ng-container matColumnDef="versionAction">
+                                            <th mat-header-cell *matHeaderCellDef>Action</th>
+                                            <td mat-cell *matCellDef="let v">
+                                                <div class="app-table-actions">
+                                                    @if (CanPreviewVersion(row, v)) {
+                                                    <button type="button" class="app-table-action text-primary"
+                                                        [matTooltip]="'Preview top N rows of ' + v.versionLabel"
+                                                        matTooltipPosition="above"
+                                                        [attr.aria-label]="'Preview ' + v.versionLabel"
+                                                        [disabled]="MatProgressBar" (click)="OnPreview(row, v)">
+                                                        <i class="bi bi-eye-fill"></i>
+                                                    </button>
+                                                    } @else {
+                                                    -
+                                                    }
+                                                </div>
+                                            </td>
                                         </ng-container>
 
                                         <tr mat-header-row *matHeaderRowDef="VersionColumns"></tr>

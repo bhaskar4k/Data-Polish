@@ -8,7 +8,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { HttpResponse } from '@angular/common/http';
 import { DatasetService } from '../../../services/dataset.service';
-import { DatasetItem } from '../../../models/dataset.model';
+import { DatasetItem, DatasetVersionDetail } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL, DatasetProcessingStatus } from '../../../enums/dataset-processing-status.enum';
 import { FormatBytes, GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
@@ -51,7 +51,8 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     'processingStatus',
     'processingInitiatedOn',
     'processingCompletedOn',
-    'processingTime'
+    'processingTime',
+    'versionAction'
   ];
 
   // Dataset whose versions table is open; only one can be open at a time
@@ -144,8 +145,9 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     this.router.navigate(['/datasets/view'], { queryParams: { id: datasetUid } });
   }
 
-  CanPreview(row: DatasetItem): boolean {
-    return row.isActive && row.isProcessed;
+  // A version can be previewed once it is processed and its dataset is active
+  CanPreviewVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
+    return row.isActive && version.isProcessed;
   }
 
   CanDownload(row: DatasetItem): boolean {
@@ -259,11 +261,12 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     });
   }
 
-  OnPreview(row: DatasetItem): void {
+  // Opens the preview of one version of the dataset
+  OnPreview(row: DatasetItem, version: DatasetVersionDetail): void {
     this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
       PreviewDatasetComponent,
       {
-        data: { datasetUid: row.datasetUid, datasetVersion: 1, fileName: row.fileName, extension: row.extension },
+        data: { datasetUid: row.datasetUid, datasetVersion: version.version, fileName: row.fileName, extension: row.extension },
         autoFocus: 'first-tabbable',
         panelClass: 'preview-dataset-dialog',
         maxWidth: '80vw',

@@ -446,4 +446,129 @@ export class ProcessingBusiness {
             await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column renaming failed.`, error, userId);
         }
     }
+
+
+    /* Processes a column delete: writes the source version's parquet without the column
+    to the new version's path, reads its metadata and saves the results.
+    On any error the new version is marked FAILED. */
+    static async ProcessColumnDeletion(Payload: DatasetProcessingPayload): Promise<void> {
+        const DatasetId = Number(Payload?.datasetId);
+        const DatasetVersion = Number(Payload?.datasetVersion);
+        const SourceDatasetVersion = Number(Payload?.sourceDatasetVersion);
+        const ColumnId = Number(Payload?.columnId);
+        let datasetVersionId: number | null = null;
+        let userId: number | null = null;
+        let versionLabel = "";
+
+        try {
+            await Logger.Info(`ProcessColumnDeletion: started for dataset ${DatasetId} version ${DatasetVersion}.`);
+
+            if (!Number.isFinite(DatasetId) || DatasetId <= 0 || !Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+                await Logger.Error(`Invalid dataset id ${DatasetId} or version ${DatasetVersion} passed to ProcessColumnDeletion.`);
+                return;
+            }
+
+            const pool = await ConnectionPool;
+
+            // Loads the dataset row
+            const [rows] = await pool.query<DatasetRowForProcessing[]>(
+                `SELECT id, dataset_uid, extension, created_by FROM T_DATASET WHERE id = ? LIMIT 1`,
+                [DatasetId]
+            );
+
+            if (rows.length === 0) {
+                await Logger.Error(`Dataset ${DatasetId} not found while deleting a column.`);
+                return;
+            }
+
+            const dataset = rows[0];
+            userId = Number(dataset.created_by);
+
+            // Loads the new version, which DeleteColumn created
+            const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, DatasetVersion);
+
+            if (datasetVersion === null) {
+                await Logger.Error(`Dataset ${DatasetId} has no version ${DatasetVersion} while deleting a column.`, undefined, userId);
+                return;
+            }
+
+            datasetVersionId = Number(datasetVersion.id);
+            versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Column deletion has been started for ${versionLabel}.`);
+
+            // Loads the source version the delete is based on
+            const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, SourceDatasetVersion);
+
+            if (sourceVersion === null) {
+                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId} not found.`);
+            }
+
+            // Reads the column's name in the source version
+            const [columnLookup] = await pool.query<ColumnLookupRow[]>(
+                `SELECT column_name FROM T_COLUMN WHERE id = ? AND dataset_id = ? AND dataset_version_id = ? LIMIT 1`,
+                [ColumnId, DatasetId, sourceVersion.id]
+            );
+
+            if (columnLookup.length === 0) {
+                throw new Error(`Column ${ColumnId} not found in version ${SourceDatasetVersion} of dataset ${DatasetId}.`);
+            }
+
+            const columnName = columnLookup[0].column_name;
+            const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
+            const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
+
+            await Logger.Info(`ProcessColumnDeletion: deleting column [${columnName}] from ${sourcePath} into ${targetPath}.`, userId);
+
+            // Drops the column and saves the result as the new version's parquet
+            const deleteResponse = await RunPython<{ filePath: string; columnName: string }>(
+                "DeleteColumnFromParquet",
+                { FilePath: sourcePath, ColumnName: columnName, SaveFilePath: targetPath },
+                ProcessingTimeoutMs
+            );
+
+            if (!deleteResponse.success) {
+                throw new Error(`Python returned error (DeleteColumnFromParquet): ${deleteResponse.message}`);
+            }
+
+            // Reads column metadata from the new parquet
+            const metadataResponse = await RunPython<DatafileMetadata>(
+                "GetFileMetadata",
+                { FilePath: targetPath },
+                ProcessingTimeoutMs
+            );
+
+            if (!metadataResponse.success || metadataResponse.data === null || metadataResponse.data === undefined) {
+                throw new Error(`Python returned error (GetFileMetadata): ${metadataResponse.message}`);
+            }
+
+            // Reads the parquet size (null skips the quota update)
+            const ingestedFileSize = await SafeGetFileSize(targetPath, `Dataset ${DatasetId} version ${DatasetVersion} parquet`);
+
+            await Logger.Info(
+                `ProcessColumnDeletion: metadata read for dataset ${DatasetId} version ${DatasetVersion} (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, ${ingestedFileSize ?? "unknown"} bytes).`,
+                userId
+            );
+
+            await ProcessingBusiness.PersistDatasetProcessingMetadata(
+                DatasetId,
+                datasetVersionId,
+                userId,
+                ingestedFileSize,
+                metadataResponse.data,
+                `Deleted column [${columnName}] as ${versionLabel}.`
+            );
+
+            await Logger.Info(
+                `Dataset ${DatasetId} version ${DatasetVersion} processed with column [${columnName}] deleted (parquet at ${targetPath}).`,
+                userId
+            );
+        } catch (error) {
+            // Marks the version FAILED only if it was found
+            if (datasetVersionId !== null) {
+                await ProcessingBusiness.MarkDatasetProcessingFailed(DatasetId, datasetVersionId, `Column deletion has been failed for ${versionLabel}.`);
+            }
+            await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column deletion failed.`, error, userId);
+        }
+    }
 }

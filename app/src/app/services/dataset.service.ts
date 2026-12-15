@@ -92,7 +92,7 @@ export class DatasetService {
         return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.UpdateColumnName, { datasetUid, datasetVersion, columnId, newName });
     }
 
-    DeleteColumn(datasetUid: string, columnId: number): Observable<ApiResponseDto> {
-        return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.DeleteColumn, { datasetUid, columnId });
+    DeleteColumn(datasetUid: string, datasetVersion: number, columnId: number): Observable<ApiResponseDto> {
+        return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.DeleteColumn, { datasetUid, datasetVersion, columnId });
     }
 }

@@ -332,9 +332,9 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       {
         data: {
           title: 'Delete column',
-          message: `Are you sure you want to delete column <strong>${column.columnName}</strong>?<br>This also drops it from the processed file.
-          <br>This cannot be undone.
-          <br>Although, you can bring it back from the unprocessed file.`,
+          message: `Are you sure you want to delete column <strong>${column.columnName}</strong>?
+          <br>This creates a new version without the column.
+          <br>The current version keeps it.`,
           confirmLabel: 'Delete',
           cancelLabel: 'Cancel',
           iconClass: 'bi bi-trash3-fill',
@@ -351,7 +351,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       this.DeletingColumnIds.add(column.id);
       this.MatProgressBar = true;
 
-      this.datasetService.DeleteColumn(datasetUid, column.id).subscribe({
+      this.datasetService.DeleteColumn(datasetUid, Number(this.SelectedVersion?.id), column.id).subscribe({
         next: response => {
           this.DeletingColumnIds.delete(column.id);
           this.MatProgressBar = false;

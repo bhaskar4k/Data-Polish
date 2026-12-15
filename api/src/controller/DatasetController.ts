@@ -345,15 +345,16 @@ export class DatasetController {
     }
 
 
-    /* Deletes a column from a dataset. */
+    /* Queues a column delete of a dataset version as a new version. */
     static async DeleteColumn(req: Request, res: Response): Promise<void> {
         try {
             await Logger.Info("DatasetDeleteColumn -> Called", req.UserData?.id);
 
             const datasetUid = String(req.body?.datasetUid ?? "").trim();
+            const datasetVersion = Number(req.body?.datasetVersion);
             const columnId = Number(req.body?.columnId);
 
-            const error = await DatasetBusiness.DeleteColumn(Number(req.UserData!.id), datasetUid, columnId);
+            const error = await DatasetBusiness.DeleteColumn(Number(req.UserData!.id), datasetUid, datasetVersion, columnId);
 
             if (error) {
                 res.status(HttpStatusCode.OK).json(new ErrorDto(false, error, HttpStatusCode.BAD_REQUEST));
@@ -361,7 +362,7 @@ export class DatasetController {
             }
 
             res.status(HttpStatusCode.OK).json(
-                new SuccessDto(true, "Column has been successfully deleted.", HttpStatusCode.OK)
+                new SuccessDto(true, "Column delete has been queued as a new dataset version.", HttpStatusCode.OK)
             );
         } catch (error) {
             await Logger.Error("Dataset DeleteColumn Error", error, req.UserData?.id);

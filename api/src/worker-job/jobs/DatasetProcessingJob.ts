@@ -60,6 +60,10 @@ export async function DatasetProcessingTick(): Promise<void> {
                         await ProcessingBusiness.ProcessColumnRenaming(payload as DatasetProcessingPayload);
                         break;
 
+                    case DatasetProcessingActionType.COLUMN_DELETION:
+                        await ProcessingBusiness.ProcessColumnDeletion(payload as DatasetProcessingPayload);
+                        break;
+
                     default:
                         await Logger.Error(`DatasetProcessing: unknown action type in payload '${message.content.toString()}'`);
                         break;

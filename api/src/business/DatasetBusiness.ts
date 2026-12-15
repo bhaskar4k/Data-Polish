@@ -13,7 +13,6 @@ import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
 import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
-import { ApplyIngestedSizeChange } from "../util/StorageAccountingUtil";
 import { Logger } from "../log/Logger";
 import { DatasetActionType, DatasetProcessingActionType } from "../enum/DatasetActionType";
 import { DatasetProcessingPayload } from "../entity/ProcessingEntity";
@@ -984,103 +983,106 @@ export class DatasetBusiness {
     }
 
 
-    /* Deletes a column from the database and from the processed parquet file (the raw file is unchanged).
-    The database changes roll back if the file update fails. Returns an error message, or null on success. */
-    static async DeleteColumn(UserId: number, DatasetUid: string, ColumnId: number): Promise<string | null> {
+    /* Deletes a column by creating the next version of the dataset from the given version.
+    Inserts the new version IN_QUEUE and sends it to the processing queue, which does the delete.
+    Returns an error message, or null on success. */
+    static async DeleteColumn(UserId: number, DatasetUid: string, DatasetVersion: number, ColumnId: number): Promise<string | null> {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
+        }
+
+        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+            return "A valid dataset version is required.";
         }
 
         if (!Number.isFinite(ColumnId) || ColumnId <= 0) {
             return "A valid column id is required.";
         }
 
+        const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        const [datasetRows] = await pool.query<DatasetOwnerRow[]>(
-            `SELECT id, created_by, status, processing_status, is_processed, is_active
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [DatasetUid]
-        );
+        // Checks the source version exists and is processed
+        const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, DatasetVersion);
 
-        const dataset = datasetRows[0];
-
-        if (dataset.is_processed !== TrueFalse.True) {
-            return "Dataset is not processed yet.";
+        if (sourceVersion === null) {
+            return "Dataset version not found.";
         }
 
-        // Reads the column's name
-        const [columnRows] = await pool.query<ColumnLookupRow[]>(
-            `SELECT column_name FROM T_COLUMN WHERE id = ? AND dataset_id = ? LIMIT 1`,
-            [ColumnId, dataset.id]
-        );
-
-        if (columnRows.length === 0) {
-            return "Column not found for this dataset.";
+        if (sourceVersion.is_processed !== TrueFalse.True) {
+            return "Dataset version is not processed yet.";
         }
 
-        const columnName = columnRows[0].column_name;
-        const ingestPath = BuildIngestFilePath(DatasetUid);
+        // Reads the source version's columns to find the one to delete
+        const [columnRows] = await pool.query<DatasetColumnRow[]>(
+            `SELECT id, column_name FROM T_COLUMN WHERE dataset_id = ? AND dataset_version_id = ?`,
+            [datasetId, sourceVersion.id]
+        );
 
-        // File size before the delete, used to update the storage quota (null skips the update)
-        const sizeBefore = await SafeGetFileSize(ingestPath, `Dataset ${DatasetUid} ingested parquet (before column delete)`);
+        const column = columnRows.find((Column) => Number(Column.id) === ColumnId);
 
+        if (column === undefined) {
+            return "Column not found for this dataset version.";
+        }
+
+        if (columnRows.length <= 1) {
+            return "Cannot delete the last remaining column.";
+        }
+
+        const columnName = column.column_name;
+
+        let newVersion: number;
         const connection = await pool.getConnection();
         try {
             await connection.beginTransaction();
 
-            // Deletes the column row
+            // Locks the dataset row so two requests can't take the same next version
+            await connection.query(`SELECT id FROM T_DATASET WHERE id = ? FOR UPDATE`, [datasetId]);
+
+            const maxVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(null, datasetId);
+            newVersion = (maxVersion ?? 0) + 1;
+
+            // Inserts the next version IN_QUEUE, superseding the source version
             await connection.execute(
-                `DELETE FROM T_COLUMN WHERE id = ? AND dataset_id = ?`,
-                [ColumnId, dataset.id]
+                `INSERT INTO T_DATASET_VERSION
+                    (dataset_id, version, supersedes_id, is_processed, processing_status, created_by)
+                 SELECT dataset_id, ?, id, ?, ?, ?
+                 FROM T_DATASET_VERSION
+                 WHERE id = ?`,
+                [newVersion, TrueFalse.False, DatasetProcessingStatus.IN_QUEUE, UserId, sourceVersion.id]
             );
 
             await connection.execute(
                 `UPDATE T_DATASET SET modified_on = NOW(3) WHERE id = ?`,
-                [dataset.id]
+                [datasetId]
             );
-
-            // Removes the column from the parquet file before commit, so a failure rolls back the database
-            const response = await RunPython<{ filePath: string; columnName: string }>(
-                "DeleteColumnFromParquet",
-                { FilePath: ingestPath, ColumnName: columnName },
-                PythonProcessingTimeoutMs
-            );
-
-            if (!response.success) {
-                await connection.rollback();
-                await Logger.Error("DeleteColumn Python Error", new Error(response.message), UserId);
-                return "Could not delete the column from the file. Please try again.";
-            }
-
-            // Updates the dataset size and the user's used storage with the size change
-            const sizeAfter = await SafeGetFileSize(ingestPath, `Dataset ${DatasetUid} ingested parquet (after column delete)`);
-            await ApplyIngestedSizeChange(connection, {
-                DatasetId: dataset.id,
-                UserId,
-                SizeBefore: sizeBefore,
-                SizeAfter: sizeAfter,
-                ContextLabel: "column delete",
-            });
 
             await this.InsertIntoDatasetHistory(
                 connection,
-                dataset.id,
+                datasetId,
                 DatasetActionType.COLUMN_DELETION,
-                `Deleted column [${columnName}].`
+                `Queued deleting column [${columnName}] from ${GenerateDatasetVersionLabel(DatasetVersion)} as ${GenerateDatasetVersionLabel(newVersion)}.`
             );
 
             await connection.commit();
-            return null;
         } catch (error) {
             try { await connection.rollback(); } catch { /* ignore */ }
             throw error;
         } finally {
             connection.release();
         }
+
+        // Sends the new version to the processing queue to do the delete
+        await DatasetBusiness.SendToDatasetProcessingQueue({
+            datasetId,
+            datasetVersion: newVersion,
+            actionType: DatasetProcessingActionType.COLUMN_DELETION,
+            sourceDatasetVersion: DatasetVersion,
+            columnId: ColumnId
+        });
+
+        return null;
     }
 
 

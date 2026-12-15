@@ -134,18 +134,6 @@ export class DatasetBusiness {
     }
 
 
-    /* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
-    static async SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
-        const channel = GetRabbitMqChannel();
-        await channel.assertQueue(DatasetProcessingQueue, { durable: true });
-        channel.sendToQueue(
-            DatasetProcessingQueue,
-            Buffer.from(JSON.stringify(Payload)),
-            { persistent: true, contentType: "application/json" }
-        );
-    }
-
-
     /* Returns the latest T_DATASET_VERSION row (highest version) of each given dataset, keyed by dataset id.
     Datasets with no version are not in the map. */
     private static async GetLatestVersionByDatasetId(DatasetIds: number[]): Promise<Map<number, DatasetVersionRow>> {
@@ -231,6 +219,18 @@ export class DatasetBusiness {
         }
 
         return versionDetails;
+    }
+
+
+    /* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
+    static async SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
+        const channel = GetRabbitMqChannel();
+        await channel.assertQueue(DatasetProcessingQueue, { durable: true });
+        channel.sendToQueue(
+            DatasetProcessingQueue,
+            Buffer.from(JSON.stringify(Payload)),
+            { persistent: true, contentType: "application/json" }
+        );
     }
 
 
@@ -1135,21 +1135,23 @@ export class DatasetBusiness {
         const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        // Checks the latest version isn't queued or processing; a dataset with no version (failed upload) can still be deleted
-        const latestVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(null, datasetId);
+        // Checks no version is queued or processing; a dataset with no version (failed upload) can still be deleted
+        const [busyVersions] = await pool.query<(RowDataPacket & { version: number; processing_status: number })[]>(
+            `SELECT version, processing_status
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ? AND processing_status IN (?)
+             ORDER BY version
+             LIMIT 1`,
+            [datasetId, [DatasetProcessingStatus.IN_QUEUE, DatasetProcessingStatus.PROCESSING]]
+        );
 
-        const version = latestVersion === null ? null : await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, latestVersion);
+        if (busyVersions.length > 0) {
+            const busy = busyVersions[0];
+            const label = GenerateDatasetVersionLabel(Number(busy.version));
 
-        if (version === null) {
-            return "Dataset upload had an issue. Please delete this unprocessed dataset and upload it again.";
-        }
-
-        if (version.processing_status === DatasetProcessingStatus.IN_QUEUE) {
-            return "Dataset is currently in the processing queue. Try again once it finishes.";
-        }
-
-        if (version.processing_status === DatasetProcessingStatus.PROCESSING) {
-            return "Dataset is currently being processed. Try again once it finishes.";
+            return busy.processing_status === DatasetProcessingStatus.PROCESSING
+                ? `${label} of this dataset is currently being processed. Try again once it finishes.`
+                : `${label} of this dataset is currently in the processing queue. Try again once it finishes.`;
         }
 
         // Time (UNIX seconds) after which the dataset can be permanently deleted

@@ -138,7 +138,7 @@ export class DatasetController {
     }
 
 
-    /* Returns dropdown items for the dataset's versions, from version 1 up to its highest version. */
+    /* Returns one dropdown item for each existing version of the dataset. */
     static async GetDatasetVersionDropdownList(req: Request, res: Response): Promise<void> {
         try {
             await Logger.Info("GetDatasetVersionDropdownList -> Called", req.UserData?.id);
@@ -152,9 +152,9 @@ export class DatasetController {
                 return;
             }
 
-            // Builds one item per version up to the highest one (no versions gives an empty list)
-            const maximumDatasetVersion = await DatasetBusiness.GetMaximumDatasetVersionOfDataset(datasetUid, null);
-            const result = GenerateDatasetVersionList(maximumDatasetVersion ?? 0);
+            // Builds one dropdown item per existing version (no versions gives an empty list)
+            const datasetVersions = await DatasetBusiness.GetAllDatasetVersionList(datasetIdOrError);
+            const result = GenerateDatasetVersionList(datasetVersions);
 
             res.status(HttpStatusCode.OK).json(
                 new SuccessDto(result, "Dataset versions retrieved successfully.", HttpStatusCode.OK)

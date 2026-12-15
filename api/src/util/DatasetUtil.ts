@@ -59,12 +59,12 @@ export function GenerateDatasetVersionLabel(DatasetVersion: number): string {
 }
 
 
-/* Returns dropdown items for versions 1 up to the given maximum version: id is the version number, text its label. */
-export function GenerateDatasetVersionList(MaximumDatasetVersion: number): Dropdown[] {
+/* Returns one dropdown item per given version: id is the version number, text its label. */
+export function GenerateDatasetVersionList(DatasetVersions: number[]): Dropdown[] {
     const VersionArray: Dropdown[] = [];
 
-    for (let i = 1; i <= MaximumDatasetVersion; i++) {
-        VersionArray.push({ id: i, text: GenerateDatasetVersionLabel(i) });
+    for (const Version of DatasetVersions) {
+        VersionArray.push({ id: Version, text: GenerateDatasetVersionLabel(Version) });
     }
 
     return VersionArray;

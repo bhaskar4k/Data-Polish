@@ -440,37 +440,21 @@ export class DatasetBusiness {
     }
 
 
-    /* Returns the highest version number of a dataset, found by DatasetUid or by DatasetId (pass exactly one).
-    Returns null if the dataset has no version rows. */
-    static async GetMaximumDatasetVersionOfDataset(DatasetUid: string | null, DatasetId: number | null): Promise<number | null> {
-        // Checks that exactly one identifier is given
-        if ((DatasetUid === null) === (DatasetId === null)) {
-            throw new Error("No datasetid received.");
-        }
-
+    /* Returns every version number of a dataset from T_DATASET_VERSION, lowest first.
+    Returns an empty array if the dataset has no version rows. */
+    static async GetAllDatasetVersionList(DatasetId: number): Promise<number[]> {
         const pool = await ConnectionPool;
 
-        // Reads the highest version, by dataset id directly or through the dataset uid
-        const [rows] = DatasetId !== null
-            ? await pool.query<RowDataPacket[]>(
-                `SELECT MAX(version) AS max_version
-                 FROM T_DATASET_VERSION
-                 WHERE dataset_id = ?`,
-                [DatasetId]
-            )
-            : await pool.query<RowDataPacket[]>(
-                `SELECT MAX(version) AS max_version
-                 FROM T_DATASET_VERSION
-                 WHERE dataset_id = (SELECT id FROM T_DATASET WHERE dataset_uid = ? LIMIT 1)`,
-                [DatasetUid]
-            );
+        // Reads all versions of the dataset
+        const [rows] = await pool.query<(RowDataPacket & { version: number })[]>(
+            `SELECT version
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ?
+             ORDER BY version`,
+            [DatasetId]
+        );
 
-        if (rows.length === 0) {
-            throw new Error("Dataset not found or no dataset version exists.");
-        }
-
-        const maxVersion = rows[0].max_version;
-        return maxVersion === null ? null : Number(maxVersion);
+        return rows.map((Row) => Number(Row.version));
     }
 
 

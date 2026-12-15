@@ -170,7 +170,8 @@ export class DatasetBusiness {
             const list = versionDetails.get(datasetId) ?? [];
 
             list.push({
-                version: GenerateDatasetVersionLabel(Number(versionRow.version)),
+                version: Number(versionRow.version),
+                versionLabel: GenerateDatasetVersionLabel(Number(versionRow.version)),
                 previousVersion: versionRow.previous_version === null ? null : GenerateDatasetVersionLabel(Number(versionRow.previous_version)),
                 rowCount: versionRow.row_count === null ? null : Number(versionRow.row_count),
                 fileSize: versionRow.filesize === null ? null : Number(versionRow.filesize),

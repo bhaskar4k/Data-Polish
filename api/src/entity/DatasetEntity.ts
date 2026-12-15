@@ -46,7 +46,8 @@ export interface DatasetVersionDetailRow extends RowDataPacket {
 }
 
 export interface DatasetVersionDetail {
-    version: string;
+    version: number;
+    versionLabel: string;
     previousVersion: string | null;
     rowCount: number | null;
     fileSize: number | null;

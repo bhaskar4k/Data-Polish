@@ -416,7 +416,11 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
           return;
         }
 
-        this.Datasets = response.data.items;
+        // Reverses each dataset's versions so the oldest version shows first
+        this.Datasets = (response.data.items as DatasetItem[]).map(item => ({
+          ...item,
+          versions: [...(item.versions ?? [])].reverse()
+        }));
         this.Total = response.data.total;
       },
       error: () => {

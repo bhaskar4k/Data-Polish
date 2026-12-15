@@ -36,6 +36,8 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     'status',
     'uploadedOn',
     'uploadingTime',
+    'datasetIsProcessed',
+    'datasetProcessingStatus',
     'modifiedOn',
     'action'
   ];

@@ -68,13 +68,19 @@
 }
 
 .version-detail {
-    padding: 0.75rem 1rem 1rem 3rem;
+    padding: 1rem;
     background-color: #0f141b;
     border-left: 3px solid #3b82f6;
-    overflow-x: auto;
 }
 
-.version-table {
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 0.375rem;
+/* Rounds the versions table like its parent table and clips its corners */
+.version-table-wrap {
+    overflow-x: auto;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.5rem;
+}
+
+/* The wrapper border closes the table, so the last row needs no bottom border */
+.version-table tr.mat-mdc-row:last-child .mat-mdc-cell {
+    border-bottom: none;
 }

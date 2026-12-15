@@ -29,6 +29,32 @@ export interface DatasetItem {
     modifiedOn: Date | null;
     isActive: boolean;
     autoDeletionTime: number | null;
+    versions: DatasetVersionDetail[];
+}
+
+export interface DatasetVersionDetailRow extends RowDataPacket {
+    dataset_id: number;
+    version: number;
+    previous_version: number | null;
+    row_count: string | number | null;
+    filesize: string | number | null;
+    is_processed: number;
+    processing_status: number;
+    processing_initiated_on: Date | null;
+    processing_completed_on: Date | null;
+    processing_time: string | number | null;
+}
+
+export interface DatasetVersionDetail {
+    version: string;
+    previousVersion: string | null;
+    rowCount: number | null;
+    fileSize: number | null;
+    isProcessed: boolean;
+    processingStatus: number;
+    processingInitiatedOn: Date | null;
+    processingCompletedOn: Date | null;
+    processingTime: number | null;
 }
 
 export interface DatasetPage {

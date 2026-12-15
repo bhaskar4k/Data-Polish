@@ -11,6 +11,19 @@ export interface DatasetItem {
     modifiedOn: string | null;
     isActive: boolean;
     autoDeletionTime: number | null;
+    versions: DatasetVersionDetail[];
+}
+
+export interface DatasetVersionDetail {
+    version: string;
+    previousVersion: string | null;
+    rowCount: number | null;
+    fileSize: number | null;
+    isProcessed: boolean;
+    processingStatus: number;
+    processingInitiatedOn: string | null;
+    processingCompletedOn: string | null;
+    processingTime: number | null;
 }
 
 export interface DatasetPage {

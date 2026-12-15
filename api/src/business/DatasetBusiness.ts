@@ -3,7 +3,7 @@ import { ResultSetHeader, RowDataPacket } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
-import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow } from "../entity/DatasetEntity";
+import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow, DatasetVersionDetail, DatasetVersionDetailRow } from "../entity/DatasetEntity";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
 import { StatusLabels } from "../enum/FileUploadStatus";
 import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
@@ -139,6 +139,55 @@ export class DatasetBusiness {
     }
 
 
+    /* Returns every version of each given dataset, newest first, keyed by dataset id.
+    Datasets with no version are not in the map. */
+    private static async GetVersionDetailsByDatasetId(DatasetIds: number[]): Promise<Map<number, DatasetVersionDetail[]>> {
+        const versionDetails = new Map<number, DatasetVersionDetail[]>();
+
+        if (DatasetIds.length === 0) {
+            return versionDetails;
+        }
+
+        const pool = await ConnectionPool;
+
+        // Reads all versions with the version number of the row each one supersedes
+        const [versionRows] = await pool.query<DatasetVersionDetailRow[]>(
+            `SELECT T_DATASET_VERSION.dataset_id, T_DATASET_VERSION.version,
+                    PreviousVersion.version AS previous_version,
+                    T_DATASET_VERSION.row_count, T_DATASET_VERSION.filesize,
+                    T_DATASET_VERSION.is_processed, T_DATASET_VERSION.processing_status,
+                    T_DATASET_VERSION.processing_initiated_on, T_DATASET_VERSION.processing_completed_on,
+                    T_DATASET_VERSION.processing_time
+             FROM T_DATASET_VERSION
+             LEFT JOIN T_DATASET_VERSION AS PreviousVersion ON PreviousVersion.id = T_DATASET_VERSION.supersedes_id
+             WHERE T_DATASET_VERSION.dataset_id IN (?)
+             ORDER BY T_DATASET_VERSION.dataset_id, T_DATASET_VERSION.version DESC`,
+            [DatasetIds]
+        );
+
+        for (const versionRow of versionRows) {
+            const datasetId = Number(versionRow.dataset_id);
+            const list = versionDetails.get(datasetId) ?? [];
+
+            list.push({
+                version: GenerateDatasetVersionLabel(Number(versionRow.version)),
+                previousVersion: versionRow.previous_version === null ? null : GenerateDatasetVersionLabel(Number(versionRow.previous_version)),
+                rowCount: versionRow.row_count === null ? null : Number(versionRow.row_count),
+                fileSize: versionRow.filesize === null ? null : Number(versionRow.filesize),
+                isProcessed: versionRow.is_processed === TrueFalse.True,
+                processingStatus: versionRow.processing_status,
+                processingInitiatedOn: versionRow.processing_initiated_on,
+                processingCompletedOn: versionRow.processing_completed_on,
+                processingTime: versionRow.processing_time === null ? null : Number(versionRow.processing_time)
+            });
+
+            versionDetails.set(datasetId, list);
+        }
+
+        return versionDetails;
+    }
+
+
     /* Returns one page of the user's active datasets. */
     static async GetDatasets(UserId: number, Page: number, PageSize: number, Search: string = ""): Promise<DatasetPage> {
         return DatasetBusiness.GetDatasetsByActive(UserId, Page, PageSize, Search, TrueFalse.True);
@@ -178,12 +227,13 @@ export class DatasetBusiness {
                 [...params, PageSize, (Page - 1) * PageSize]
             );
 
-            // Reads the latest version of each dataset on this page
-            const latestVersions = await DatasetBusiness.GetLatestVersionByDatasetId(rows.map((row) => Number(row.id)));
+            // Reads all versions of each dataset on this page, newest first
+            const versionDetails = await DatasetBusiness.GetVersionDetailsByDatasetId(rows.map((row) => Number(row.id)));
 
             return {
                 items: rows.map((row) => {
-                    const version = latestVersions.get(Number(row.id));
+                    const versions = versionDetails.get(Number(row.id)) ?? [];
+                    const latestVersion = versions.length > 0 ? versions[0] : null;
 
                     return {
                         datasetUid: row.dataset_uid,
@@ -192,12 +242,13 @@ export class DatasetBusiness {
                         status: row.status,
                         uploadedOn: row.created_on,
                         uploadingTime: row.uploading_time === null ? null : Number(row.uploading_time),
-                        isProcessed: version ? version.is_processed === TrueFalse.True : false,
-                        processingStatus: version ? version.processing_status : DatasetProcessingStatus.NOT_INITIATED,
-                        processingCompletedOn: version ? version.processing_completed_on : null,
+                        isProcessed: latestVersion ? latestVersion.isProcessed : false,
+                        processingStatus: latestVersion ? latestVersion.processingStatus : DatasetProcessingStatus.NOT_INITIATED,
+                        processingCompletedOn: latestVersion ? latestVersion.processingCompletedOn : null,
                         modifiedOn: row.modified_on,
                         isActive: row.is_active === TrueFalse.True,
-                        autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time)
+                        autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time),
+                        versions
                     };
                 }),
                 total: Number(countRows[0].total),
@@ -245,7 +296,8 @@ export class DatasetBusiness {
                     processingCompletedOn: version ? version.processing_completed_on : null,
                     modifiedOn: row.modified_on,
                     isActive: row.is_active === TrueFalse.True,
-                    autoDeletionTime: null
+                    autoDeletionTime: null,
+                    versions: []
                 };
             });
 

@@ -134,6 +134,24 @@ export class DatasetBusiness {
     }
 
 
+    /* Returns every version number of a dataset from T_DATASET_VERSION, lowest first.
+    Returns an empty array if the dataset has no version rows. */
+    static async GetAllDatasetVersionList(DatasetId: number): Promise<number[]> {
+        const pool = await ConnectionPool;
+
+        // Reads all versions of the dataset
+        const [rows] = await pool.query<(RowDataPacket & { version: number })[]>(
+            `SELECT version
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ?
+             ORDER BY version`,
+            [DatasetId]
+        );
+
+        return rows.map((Row) => Number(Row.version));
+    }
+
+
     /* Returns the latest T_DATASET_VERSION row (highest version) of each given dataset, keyed by dataset id.
     Datasets with no version are not in the map. */
     private static async GetLatestVersionByDatasetId(DatasetIds: number[]): Promise<Map<number, DatasetVersionRow>> {
@@ -437,24 +455,6 @@ export class DatasetBusiness {
         });
 
         return null;
-    }
-
-
-    /* Returns every version number of a dataset from T_DATASET_VERSION, lowest first.
-    Returns an empty array if the dataset has no version rows. */
-    static async GetAllDatasetVersionList(DatasetId: number): Promise<number[]> {
-        const pool = await ConnectionPool;
-
-        // Reads all versions of the dataset
-        const [rows] = await pool.query<(RowDataPacket & { version: number })[]>(
-            `SELECT version
-             FROM T_DATASET_VERSION
-             WHERE dataset_id = ?
-             ORDER BY version`,
-            [DatasetId]
-        );
-
-        return rows.map((Row) => Number(Row.version));
     }
 
 

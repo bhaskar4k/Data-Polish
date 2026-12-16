@@ -206,12 +206,10 @@ export interface DatasetPreviewResult {
 
 // What the download endpoint will send (one CSV/Parquet file or a zip of Excel files) and its name
 export interface DatasetDownloadPlan {
-    datasetUid: string;
-    downloadedFileType: number;
-    format: "excel" | "csv" | "parquet";
-    files: string[];
-    suggestedDownloadName: string;
     isArchive: boolean;
+    filePath?: string;
+    folderPath?: string;
+    fileName: string;
 }
 
 // Path and download name of the original uploaded file

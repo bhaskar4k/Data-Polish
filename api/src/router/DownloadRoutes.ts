@@ -8,6 +8,6 @@ DownloadRouter.use(JwtMiddleWare);
 
 DownloadRouter.get("/UnprocessedDataset/:datasetUid", DownloadController.UnprocessedDataset);
 DownloadRouter.post("/PrepareDownloadIngestedDataset", DownloadController.PrepareDownloadIngestedDataset);
-DownloadRouter.get("/DownloadIngestedDataset/:datasetUid", DownloadController.DownloadIngestedDataset);
+DownloadRouter.get("/ProcessedDataset/:datasetUid/:datasetVersion/:downloadedFileType", DownloadController.ProcessedDataset);
 
 export default DownloadRouter;

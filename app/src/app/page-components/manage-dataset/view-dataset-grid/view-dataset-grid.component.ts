@@ -214,7 +214,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         }
 
         // Uses the server's file name; the dataset name is only a fallback
-        this.StreamBlob(this.datasetService.DownloadIngestedDatasetBlob(row.datasetUid), downloadKey, row.fileName);
+        this.StreamBlob(this.datasetService.ProcessedDataset(row.datasetUid, datasetVersion, downloadedFileType), downloadKey, row.fileName);
       },
       error: () => {
         this.DownloadingVersionKeys.delete(downloadKey);

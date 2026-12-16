@@ -247,8 +247,9 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   private StartIngestedDatasetDownload(dataset: DatasetDetailItem, downloadedFileType: number): void {
     this.Downloading = true;
     this.MatProgressBar = true;
+    const datasetVersion = Number(this.SelectedVersion?.id);
 
-    this.datasetService.PrepareDownloadIngestedDataset(dataset.datasetUid, Number(this.SelectedVersion?.id), downloadedFileType).subscribe({
+    this.datasetService.PrepareDownloadIngestedDataset(dataset.datasetUid, datasetVersion, downloadedFileType).subscribe({
       next: response => {
         if (!response.success || response.data !== true) {
           this.Downloading = false;
@@ -261,7 +262,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
 
         // Uses the server's file name; the dataset name is only a fallback
         this.StreamBlob(
-          this.datasetService.DownloadIngestedDatasetBlob(dataset.datasetUid),
+          this.datasetService.ProcessedDataset(dataset.datasetUid, datasetVersion, downloadedFileType),
           dataset.fileName
         );
       },

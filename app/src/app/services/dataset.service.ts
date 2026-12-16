@@ -70,12 +70,10 @@ export class DatasetService {
         );
     }
 
-    // Streams a single file (CSV / Parquet) or a zip of Excel chunks from the ingest parquet.
-    // We use HttpClient so the JWT interceptor attaches the Bearer header, and ask for a blob
-    // so the browser can save the response regardless of content type.
-    DownloadIngestedDatasetBlob(datasetUid: string): Observable<HttpResponse<Blob>> {
+    // Streams a prepared processed version: one CSV/Parquet file, or a zip for Excel
+    ProcessedDataset(datasetUid: string, datasetVersion: number, downloadedFileType: number): Observable<HttpResponse<Blob>> {
         return this.http.get(
-            GetBaseURL() + Endpoints.Download.DownloadIngestedDataset + '/' + encodeURIComponent(datasetUid),
+            GetBaseURL() + Endpoints.Download.ProcessedDataset + '/' + encodeURIComponent(datasetUid) + '/' + datasetVersion + '/' + downloadedFileType,
             { observe: 'response', responseType: 'blob' }
         );
     }

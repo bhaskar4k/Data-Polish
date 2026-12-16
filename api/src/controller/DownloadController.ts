@@ -93,31 +93,31 @@ export class DownloadController {
     }
 
 
-    /* Streams the prepared download: one CSV/Parquet file, or the Excel files as a zip. */
-    static async DownloadIngestedDataset(req: Request, res: Response): Promise<void> {
+    /* Streams a prepared processed download: one CSV/Parquet file, or the whole download folder as a zip for Excel. */
+    static async ProcessedDataset(req: Request, res: Response): Promise<void> {
         try {
-            await Logger.Info("DownloadIngestedDataset -> Called", req.UserData?.id);
+            await Logger.Info("ProcessedDataset -> Called", req.UserData?.id);
 
             const datasetUid = String(req.params.datasetUid ?? "").trim();
+            const datasetVersion = Number(req.params.datasetVersion);
+            const downloadedFileType = Number(req.params.downloadedFileType);
             const userId = Number(req.UserData!.id);
 
-            const plan = await DownloadBusiness.ResolveDownloadIngestedDataset(userId, datasetUid);
+            const plan = await DownloadBusiness.ResolveDownloadIngestedDataset(userId, datasetUid, datasetVersion, downloadedFileType);
 
             if (typeof plan === "string") {
                 res.status(HttpStatusCode.OK).json(new ErrorDto(false, plan, HttpStatusCode.BAD_REQUEST));
                 return;
             }
 
-            const folderPath = DownloadBusiness.GetIngestedDatasetDownloadFolderPath(userId, datasetUid);
-
             // Sets the download name; the UTF-8 form keeps non-ASCII names working
-            const asciiFallback = plan.suggestedDownloadName.replace(/[^\x20-\x7e]/g, "_");
-            const disposition = `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(plan.suggestedDownloadName)}`;
+            const asciiFallback = plan.fileName.replace(/[^\x20-\x7e]/g, "_");
+            const disposition = `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(plan.fileName)}`;
             res.setHeader("Content-Disposition", disposition);
 
             // Streams a single CSV or Parquet file
             if (!plan.isArchive) {
-                const filePath = path.join(folderPath, plan.files[0]);
+                const filePath = plan.filePath!;
                 const extension = path.extname(filePath).toLowerCase();
                 const contentType = extension === ".csv" ? "text/csv" : "application/octet-stream";
                 res.setHeader("Content-Type", contentType);
@@ -135,7 +135,7 @@ export class DownloadController {
                 return;
             }
 
-            // Zips the Excel files while streaming, without saving the zip to disk
+            // Zips everything in the download folder while streaming, without saving the zip to disk
             res.setHeader("Content-Type", "application/zip");
 
             const archive = archiver("zip", { zlib: { level: 6 } });
@@ -154,12 +154,10 @@ export class DownloadController {
             });
 
             archive.pipe(res);
-            for (const FileName of plan.files) {
-                archive.file(path.join(folderPath, FileName), { name: FileName });
-            }
+            archive.directory(plan.folderPath!, false);
             await archive.finalize();
         } catch (error) {
-            await Logger.Error("DownloadIngestedDataset Error", error, req.UserData?.id);
+            await Logger.Error("ProcessedDataset Error", error, req.UserData?.id);
 
             if (!res.headersSent) {
                 res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(

@@ -59,7 +59,7 @@ export const Endpoints = {
         SingleFile: "file/download/single-file",
         UnprocessedDataset: "Download/UnprocessedDataset",
         PrepareDownloadIngestedDataset: "Download/PrepareDownloadIngestedDataset",
-        DownloadIngestedDataset: "Download/DownloadIngestedDataset",
+        ProcessedDataset: "Download/ProcessedDataset",
     },
     Folder: {
         ValidateFolderAccess: "file/folder/validate-folder-access",

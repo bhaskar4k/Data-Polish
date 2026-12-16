@@ -1,4 +1,5 @@
 import fs from "fs";
+import path from "path";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetDetailRow, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
@@ -113,17 +114,38 @@ export class DownloadBusiness {
     }
 
 
-    /* Finds the files PrepareDownloadIngestedDataset generated and returns what to send:
-    one CSV/Parquet file, or the Excel files to zip. Returns an error message on failure. */
-    static async ResolveDownloadIngestedDataset(UserId: number, DatasetUid: string): Promise<DatasetDownloadPlan | string> {
+    /* Returns what to send for a prepared processed download: the CSV/Parquet file's path,
+    or for Excel the folder to zip and the zip's name. Returns an error message on failure. */
+    static async ResolveDownloadIngestedDataset(UserId: number, DatasetUid: string, DatasetVersion: number, DownloadedFileTypeValue: number): Promise<DatasetDownloadPlan | string> {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
         }
 
+        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof versionOrError === "string") {
+            return versionOrError;
+        }
+
+        if (versionOrError.is_processed !== TrueFalse.True) {
+            return "Dataset version is not processed yet.";
+        }
+
+        // Picks the extension of the chosen file type; Excel has none since it is zipped
+        let selectedExtension: string;
+        if (DownloadedFileTypeValue === DownloadedFileType.CSV) {
+            selectedExtension = ".csv";
+        } else if (DownloadedFileTypeValue === DownloadedFileType.Parquet) {
+            selectedExtension = ".parquet";
+        } else if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
+            selectedExtension = ".zip";
+        } else {
+            return "Invalid download file type.";
+        }
+
         const pool = await ConnectionPool;
 
-        // Reads the dataset's name for the zip name
+        // Reads the dataset's name, which Python used for the generated file names
         const [rows] = await pool.query<DatasetDetailRow[]>(
             `SELECT id, dataset_uid, filename
              FROM T_DATASET
@@ -132,62 +154,32 @@ export class DownloadBusiness {
             [datasetIdOrError]
         );
 
-        const dataset = rows[0];
-
         const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid);
-        const generatedFileName = SanitizeDownloadBaseName(dataset.filename);
+        const fullDownloadedFileName = `${SanitizeDownloadBaseName(rows[0].filename)}${selectedExtension}`;
 
-        // Lists the generated files
-        let entries: string[];
-        try {
-            entries = (await fs.promises.readdir(destinationFolderPath)).sort();
-        } catch {
-            return "Download has not been prepared. Please try again.";
-        }
+        // Sends the whole folder as a zip for Excel
+        if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
+            if (!fs.existsSync(destinationFolderPath)) {
+                return "Download has not been prepared. Please try again.";
+            }
 
-        if (entries.length === 0) {
-            return "Download has not been prepared. Please try again.";
-        }
-
-        // A .csv or .parquet file is sent as is; otherwise the .xlsx files are zipped
-        const csvMatch = entries.find((Name) => Name.toLowerCase().endsWith(".csv"));
-        const parquetMatch = entries.find((Name) => Name.toLowerCase().endsWith(".parquet"));
-
-        if (csvMatch) {
             return {
-                datasetUid: dataset.dataset_uid,
-                downloadedFileType: DownloadedFileType.CSV,
-                format: "csv",
-                files: [csvMatch],
-                suggestedDownloadName: csvMatch,
-                isArchive: false
+                isArchive: true,
+                folderPath: destinationFolderPath,
+                fileName: fullDownloadedFileName
             };
         }
 
-        if (parquetMatch) {
-            return {
-                datasetUid: dataset.dataset_uid,
-                downloadedFileType: DownloadedFileType.Parquet,
-                format: "parquet",
-                files: [parquetMatch],
-                suggestedDownloadName: parquetMatch,
-                isArchive: false
-            };
+        // Sends the single CSV or Parquet file
+        const filePath = path.join(destinationFolderPath, fullDownloadedFileName);
+        if (!fs.existsSync(filePath)) {
+            return "Download has not been prepared. Please try again.";
         }
 
         return {
-            datasetUid: dataset.dataset_uid,
-            downloadedFileType: DownloadedFileType.Excel,
-            format: "excel",
-            files: entries.filter((Name) => Name.toLowerCase().endsWith(".xlsx")),
-            suggestedDownloadName: `${generatedFileName}.zip`,
-            isArchive: true
+            isArchive: false,
+            filePath,
+            fileName: fullDownloadedFileName
         };
-    }
-
-
-    /* Returns the temp folder that holds a dataset's generated download files. */
-    static GetIngestedDatasetDownloadFolderPath(UserId: number, DatasetUid: string): string {
-        return BuildDatasetDownloadFolderPath(UserId, DatasetUid);
     }
 }

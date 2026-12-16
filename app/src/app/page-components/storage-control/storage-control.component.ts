@@ -8,8 +8,8 @@ import { UserStorageService } from '../../services/user-storage.service';
 import { UserStorageDetails } from '../../models/user-storage.model';
 import { CustomAlertComponent } from '../../page-components-shared/custom-alert/custom-alert.component';
 import { ResponseTypeColor, UNLIMITED_BYTES } from '../../constants/commonConsts';
-import { BYTE_UNIT_DIVISORS, BYTE_UNITS_DESC, ByteUnit } from '../../enums/byte-unit.enum';
 import { STORAGE_MASTER_LABEL, ResolveStorageMaster } from '../../enums/storage-master.enum';
+import { FormatBytes } from '../../common/FileUtil';
 
 
 @Component({
@@ -25,6 +25,8 @@ import { STORAGE_MASTER_LABEL, ResolveStorageMaster } from '../../enums/storage-
 export class StorageControlComponent implements OnInit, OnDestroy {
     Details: UserStorageDetails | null = null;
     MatProgressBar = false;
+
+    readonly FormatBytes = FormatBytes;
 
     private detailsSubscription?: Subscription;
 
@@ -55,49 +57,6 @@ export class StorageControlComponent implements OnInit, OnDestroy {
         } catch {
             return false;
         }
-    }
-
-    // Formats a byte count into the largest ByteUnit where the whole part is >= 1, with two
-    // decimal places. BigInt stays intact until the final divide by the unit's divisor as a
-    // Number — by then we've reduced to a small enough ratio that f64 precision is fine for
-    // display.
-    FormatBytes(bytes: string | null | undefined): string {
-        if (bytes === null || bytes === undefined || bytes === '') {
-            return '-';
-        }
-
-        let value: bigint;
-        try {
-            value = BigInt(bytes);
-        } catch {
-            return '-';
-        }
-
-        if (value <= 0n) {
-            return `0 ${ByteUnit.BYTE}`;
-        }
-
-        if (value >= UNLIMITED_BYTES) {
-            return 'Unlimited';
-        }
-
-        for (const unit of BYTE_UNITS_DESC) {
-            const divisor = BYTE_UNIT_DIVISORS[unit];
-            if (value >= divisor) {
-                if (unit === ByteUnit.BYTE) {
-                    return `${value.toString()} ${ByteUnit.BYTE}${value === 1n ? '' : 's'}`;
-                }
-                // Convert via toString to keep the integer part exact, then divide with Number
-                // for the fractional tail. Any value small enough to fall into this branch is
-                // well under Number.MAX_SAFE_INTEGER.
-                const whole = Number(value / divisor);
-                const remainder = Number(value % divisor) / Number(divisor);
-                const amount = (whole + remainder).toFixed(6);
-                return `${parseFloat(amount)} ${unit}`;
-            }
-        }
-
-        return `${value.toString()} ${ByteUnit.BYTE}`;
     }
 
     // 0–100 with two decimals. Returns null when the quota is unlimited or missing so the UI

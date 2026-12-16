@@ -1,0 +1,11 @@
+.dataset-version-selection-wrapper {
+    position: relative;
+}
+
+.dataset-version-selection-spinner {
+    position: absolute;
+    top: 50%;
+    right: 2.25rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+}

@@ -2,15 +2,29 @@ export interface DatasetItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
     status: number;
     uploadedOn: string;
+    uploadingTime: number | null;
     isProcessed: boolean;
     processingStatus: number;
     processingCompletedOn: string | null;
     modifiedOn: string | null;
     isActive: boolean;
     autoDeletionTime: number | null;
+    versions: DatasetVersionDetail[];
+}
+
+export interface DatasetVersionDetail {
+    version: number;
+    versionLabel: string;
+    previousVersion: string | null;
+    rowCount: number | null;
+    fileSize: number | null;
+    isProcessed: boolean;
+    processingStatus: number;
+    processingInitiatedOn: string | null;
+    processingCompletedOn: string | null;
+    processingTime: number | null;
 }
 
 export interface DatasetPage {
@@ -35,7 +49,7 @@ export interface DatasetDetailItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
+    fileSize: number | null;
     status: number;
     uploadInitiatedOn: string;
     uploadCompletedOn: string | null;
@@ -49,7 +63,6 @@ export interface DatasetDetailItem {
     processingTime: number | null;
     modifiedOn: string | null;
     isActive: boolean;
-    createdBy: number;
 }
 
 export interface DatasetDetailResult {
@@ -73,13 +86,4 @@ export interface DatasetPreviewResult {
     rows: Record<string, unknown>[];
     rowCount: number | null;
     topN: number;
-}
-
-export interface DatasetDownloadPlan {
-    datasetUid: string;
-    downloadedFileType: number;
-    format: 'excel' | 'csv' | 'parquet';
-    files: string[];
-    suggestedDownloadName: string;
-    isArchive: boolean;
 }

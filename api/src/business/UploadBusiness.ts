@@ -5,6 +5,8 @@ import { v7 as uuidv7, validate as IsValidUuid } from "uuid";
 import { RedisCaching } from "../caching/RedisCaching";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
+import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
+import { TrueFalse } from "../enum/CommonEnum";
 import { BuildRawFilePath, GetAllowedExtensions } from "../util/DatasetUtil";
 import { Logger } from "../log/Logger";
 import { UploadInitiateResult, UploadSession } from "../entity/UploadEntity";
@@ -63,9 +65,9 @@ export class UploadBusiness {
 
             const [insertResult] = await connection.execute<ResultSetHeader>(
                 `INSERT INTO T_DATASET
-                    (dataset_uid, filename, extension, filesize, status, created_by, initiated_on)
-                 VALUES (?, ?, ?, ?, ?, ?, NOW(3))`,
-                [uploadId, path.parse(FileName).name, extension, FileSize, FileUploadStatus.INIT, Number(UserId)]
+                    (dataset_uid, filename, extension, status, created_by, initiated_on)
+                 VALUES (?, ?, ?, ?, ?, NOW(3))`,
+                [uploadId, path.parse(FileName).name, extension, FileUploadStatus.INIT, Number(UserId)]
             );
 
             const [quotaResult] = await connection.execute<ResultSetHeader>(
@@ -183,6 +185,25 @@ export class UploadBusiness {
         }
 
         const pool = await ConnectionPool;
+
+        // Looks up the dataset id for the version and history rows
+        const [ownerRows] = await pool.query<DatasetOwnerIdRow[]>(
+            `SELECT id, created_by, is_active
+             FROM T_DATASET
+             WHERE dataset_uid = ?
+             LIMIT 1`,
+            [UploadId]
+        );
+
+        if (ownerRows.length === 0) {
+            return "Dataset not found.";
+        }
+
+        const dataset = ownerRows[0];
+
+        // Takes the first version from the version counter
+        const newVersion = await DatasetBusiness.GetNextDatasetVersion(pool, dataset.id, dataset.created_by);
+
         const connection = await pool.getConnection();
 
         try {
@@ -203,20 +224,15 @@ export class UploadBusiness {
                 return "Dataset not found.";
             }
 
-            // Looks up the dataset id for the history row
-            const [ownerRows] = await connection.query<DatasetOwnerIdRow[]>(
-                `SELECT id, created_by, is_active
-                 FROM T_DATASET
-                 WHERE dataset_uid = ?
-                 LIMIT 1`,
-                [UploadId]
+            // Adds the first version of the dataset, not processed yet (row count is set when processing runs)
+            await connection.execute(
+                `INSERT INTO T_DATASET_VERSION
+                    (dataset_id, version, supersedes_id,
+                     is_processed, processing_status, processing_initiated_on,
+                     processing_completed_on, processing_time, created_by)
+                 VALUES (?, ?, NULL, ?, ?, NULL, NULL, NULL, ?)`,
+                [dataset.id, newVersion, TrueFalse.False, DatasetProcessingStatus.NOT_INITIATED, dataset.created_by]
             );
-
-            if (ownerRows.length === 0) {
-                throw new Error("Dataset not found.");
-            }
-
-            const dataset = ownerRows[0];
 
             await DatasetBusiness.InsertIntoDatasetHistory(
                 connection,

@@ -1,0 +1,86 @@
+/* Narrow first column for the +/- toggle */
+.expand-cell {
+    width: 48px;
+    padding-left: 8px !important;
+    padding-right: 0 !important;
+}
+
+.expand-toggle i {
+    font-size: 1rem;
+    color: #9ca3af;
+}
+
+.expand-toggle:hover i {
+    color: #e5e7eb;
+}
+
+/* Highlights the dataset row whose versions are open */
+.expanded-row {
+    background-color: rgba(59, 130, 246, 0.08);
+}
+
+.expanded-row .expand-toggle i {
+    color: #60a5fa;
+}
+
+/* The detail row holds the versions table and has no padding of its own */
+.version-detail-row {
+    height: 0 !important;
+}
+
+.version-detail-cell {
+    padding: 0 !important;
+    white-space: normal !important;
+}
+
+/* Closed detail rows show no border line */
+.version-detail-row:not(.version-detail-row-open) .version-detail-cell {
+    border-bottom-width: 0;
+}
+
+/* Closed detail rows don't take the row hover colour */
+.version-detail-row:hover {
+    background-color: transparent !important;
+}
+
+/* Slides the versions table open and closed by animating its height from 0 to its content height */
+.version-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 0.3s ease, opacity 0.25s ease;
+}
+
+.version-collapse.open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+.version-collapse-inner {
+    min-height: 0;
+    overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .version-collapse {
+        transition: none;
+    }
+}
+
+.version-detail {
+    padding: 1rem;
+    background-color: #0f141b;
+    border-left: 3px solid #3b82f6;
+}
+
+/* Rounds the versions table like its parent table and clips its corners */
+.version-table-wrap {
+    overflow-x: auto;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.5rem;
+}
+
+/* The wrapper border closes the table, so the last row needs no bottom border */
+.version-table tr.mat-mdc-row:last-child .mat-mdc-cell {
+    border-bottom: none;
+}

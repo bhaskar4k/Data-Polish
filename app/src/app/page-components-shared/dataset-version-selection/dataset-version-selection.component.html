@@ -1,0 +1,9 @@
+<div class="dataset-version-selection-wrapper">
+    <app-single-selection-dropdown [options]="Options" [selectedItem]="SelectedOption" placeholder="Select Version"
+        (selectionChange)="OnVersionChange($event)">
+    </app-single-selection-dropdown>
+
+    <div class="dataset-version-selection-spinner" *ngIf="Loading">
+        <mat-progress-spinner mode="indeterminate" diameter="20"></mat-progress-spinner>
+    </div>
+</div>

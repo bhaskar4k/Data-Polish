@@ -9,10 +9,16 @@ export interface MenuItem {
 }
 
 export interface MenuRow extends RowDataPacket {
-    id: number;
-    label: string;
-    icon: string;
-    route: string | null;
-    parent_id: number | null;
-    display_order: number;
+  id: number;
+  label: string;
+  icon: string;
+  route: string | null;
+  parent_id: number | null;
+  display_order: number;
+}
+
+export interface Dropdown {
+  id: number | string;
+  text: string;
+  disabled?: boolean;
 }

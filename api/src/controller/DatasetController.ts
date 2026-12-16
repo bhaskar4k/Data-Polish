@@ -459,6 +459,34 @@ export class DatasetController {
     }
 
 
+    /* Deletes a dataset version and every version that supersedes it. */
+    static async DeleteVersion(req: Request, res: Response): Promise<void> {
+        try {
+            await Logger.Info("DatasetDeleteVersion -> Called", req.UserData?.id);
+
+            const datasetUid = String(req.body?.datasetUid ?? "").trim();
+            const datasetVersion = Number(req.body?.datasetVersion);
+
+            const error = await DatasetBusiness.DeleteVersion(Number(req.UserData!.id), datasetUid, datasetVersion);
+
+            if (error) {
+                res.status(HttpStatusCode.OK).json(new ErrorDto(false, error, HttpStatusCode.BAD_REQUEST));
+                return;
+            }
+
+            res.status(HttpStatusCode.OK).json(
+                new SuccessDto(true, "Dataset version and the versions built from it have been deleted.", HttpStatusCode.OK)
+            );
+        } catch (error) {
+            await Logger.Error("Dataset DeleteVersion Error", error, req.UserData?.id);
+
+            res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
+                new ErrorDto(null, "An unexpected error occurred while deleting the dataset version.", HttpStatusCode.INTERNAL_SERVER_ERROR)
+            );
+        }
+    }
+
+
     /* Queues a dataset for processing. */
     static async Process(req: Request, res: Response): Promise<void> {
         try {

@@ -36,6 +36,7 @@ export const Endpoints = {
         UpdateColumnName: "Dataset/UpdateColumnName",
         DeleteColumn: "Dataset/DeleteColumn",
         Delete: "Dataset/Delete",
+        DeleteVersion: "Dataset/DeleteVersion",
         Restore: "Dataset/Restore",
     },
     Upload: {

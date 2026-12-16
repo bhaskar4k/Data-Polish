@@ -225,7 +225,20 @@
                                                             [disabled]="MatProgressBar" (click)="OnPreview(row, v)">
                                                             <i class="bi bi-eye-fill"></i>
                                                         </button>
-                                                        } @else {
+                                                        }
+
+                                                        @if (CanDeleteVersion(row, v)) {
+                                                        <button type="button" class="app-table-action text-danger"
+                                                            [matTooltip]="'Delete ' + v.versionLabel"
+                                                            matTooltipPosition="above"
+                                                            [attr.aria-label]="'Delete ' + v.versionLabel"
+                                                            [disabled]="DeletingVersionKeys.has(row.datasetUid + ':' + v.version) || MatProgressBar"
+                                                            (click)="OnDeleteVersion(row, v)">
+                                                            <i class="bi bi-trash3-fill"></i>
+                                                        </button>
+                                                        }
+
+                                                        @if (!CanPreviewVersion(row, v) && !CanDeleteVersion(row, v)) {
                                                         -
                                                         }
                                                     </div>

@@ -60,6 +60,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
 
   ProcessingUids = new Set<string>();
   DeletingUids = new Set<string>();
+  DeletingVersionKeys = new Set<string>();
   RenamingUids = new Set<string>();
   DownloadingUids = new Set<string>();
   readonly DateFormat = DateFormat;
@@ -143,6 +144,12 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
 
   OnInfo(datasetUid: string): void {
     this.router.navigate(['/datasets/view'], { queryParams: { id: datasetUid } });
+  }
+
+  // A version can be deleted while its dataset is active and it isn't queued or processing
+  CanDeleteVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
+    return row.isActive && version.processingStatus !== DatasetProcessingStatus.IN_QUEUE &&
+      version.processingStatus !== DatasetProcessingStatus.PROCESSING;
   }
 
   // A version can be previewed once it is processed and its dataset is active
@@ -368,6 +375,61 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to delete dataset.', type: ResponseTypeColor.ERROR }
+          });
+        }
+      });
+    });
+  }
+
+  // Asks for confirmation, then deletes the version and every version built from it
+  OnDeleteVersion(row: DatasetItem, version: DatasetVersionDetail): void {
+    const deletingKey = `${row.datasetUid}:${version.version}`;
+
+    if (this.DeletingVersionKeys.has(deletingKey)) {
+      return;
+    }
+
+    const confirmRef = this.dialog.open<CustomDialogComponent, CustomDialogData, boolean>(
+      CustomDialogComponent,
+      {
+        data: {
+          title: 'Delete dataset version',
+          message: `Are you sure you want to delete <strong>${version.versionLabel}</strong> of <strong>${row.fileName}${row.extension}</strong>?<br>Every version built from it will be deleted too.`,
+          confirmLabel: 'Delete',
+          cancelLabel: 'Cancel',
+          iconClass: 'bi bi-trash3-fill',
+          type: ResponseTypeColor.ERROR
+        }
+      }
+    );
+
+    confirmRef.afterClosed().subscribe((approved) => {
+      if (!approved) {
+        return;
+      }
+
+      this.DeletingVersionKeys.add(deletingKey);
+      this.MatProgressBar = true;
+
+      this.datasetService.DeleteVersion(row.datasetUid, version.version).subscribe({
+        next: response => {
+          this.DeletingVersionKeys.delete(deletingKey);
+          this.MatProgressBar = false;
+          this.Load();
+
+          this.dialog.open(CustomAlertComponent, {
+            data: {
+              text: response.message,
+              type: response.success ? ResponseTypeColor.SUCCESS : ResponseTypeColor.ERROR
+            }
+          });
+        },
+        error: () => {
+          this.DeletingVersionKeys.delete(deletingKey);
+          this.MatProgressBar = false;
+
+          this.dialog.open(CustomAlertComponent, {
+            data: { text: 'Failed to delete dataset version.', type: ResponseTypeColor.ERROR }
           });
         }
       });

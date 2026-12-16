@@ -74,14 +74,14 @@ export class DatasetBusiness {
     }
 
 
-    /* Returns the given version of a dataset from T_DATASET_VERSION, or null if it doesn't exist. */
+    /* Returns the given active version of a dataset from T_DATASET_VERSION, or null if it doesn't exist. */
     static async GetDatasetVersionRow(pool: Pool, DatasetId: number, DatasetVersion: number): Promise<DatasetVersionRow | null> {
         const [versionRows] = await pool.query<DatasetVersionRow[]>(
             `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
              FROM T_DATASET_VERSION
-             WHERE dataset_id = ? AND version = ?
+             WHERE dataset_id = ? AND version = ? AND is_active = ?
              LIMIT 1`,
-            [DatasetId, DatasetVersion]
+            [DatasetId, DatasetVersion, TrueFalse.True]
         );
 
         return versionRows.length === 0 ? null : versionRows[0];
@@ -134,18 +134,18 @@ export class DatasetBusiness {
     }
 
 
-    /* Returns every version number of a dataset from T_DATASET_VERSION, lowest first.
-    Returns an empty array if the dataset has no version rows. */
+    /* Returns every active version number of a dataset from T_DATASET_VERSION, lowest first.
+    Returns an empty array if the dataset has no active version rows. */
     static async GetAllDatasetVersionList(DatasetId: number): Promise<number[]> {
         const pool = await ConnectionPool;
 
-        // Reads all versions of the dataset
+        // Reads all active versions of the dataset
         const [rows] = await pool.query<(RowDataPacket & { version: number })[]>(
             `SELECT version
              FROM T_DATASET_VERSION
-             WHERE dataset_id = ?
+             WHERE dataset_id = ? AND is_active = ?
              ORDER BY version`,
-            [DatasetId]
+            [DatasetId, TrueFalse.True]
         );
 
         return rows.map((Row) => Number(Row.version));
@@ -167,15 +167,15 @@ export class DatasetBusiness {
         const [versionRows] = await pool.query<DatasetVersionRow[]>(
             `SELECT dataset_id, is_processed, processing_status, processing_completed_on
              FROM T_DATASET_VERSION
-             WHERE dataset_id IN (?)
+             WHERE dataset_id IN (?) AND is_active = ?
                AND (dataset_id, version) IN (
                    SELECT dataset_id, MAX(version)
                    FROM T_DATASET_VERSION
-                   WHERE dataset_id IN (?)
+                   WHERE dataset_id IN (?) AND is_active = ?
                    GROUP BY dataset_id
                )
              ORDER BY id DESC`,
-            [DatasetIds, DatasetIds]
+            [DatasetIds, TrueFalse.True, DatasetIds, TrueFalse.True]
         );
 
         // Keeps the first row per dataset in case two rows share the same version
@@ -211,9 +211,9 @@ export class DatasetBusiness {
                     T_DATASET_VERSION.processing_time
              FROM T_DATASET_VERSION
              LEFT JOIN T_DATASET_VERSION AS PreviousVersion ON PreviousVersion.id = T_DATASET_VERSION.supersedes_id
-             WHERE T_DATASET_VERSION.dataset_id IN (?)
+             WHERE T_DATASET_VERSION.dataset_id IN (?) AND T_DATASET_VERSION.is_active = ?
              ORDER BY T_DATASET_VERSION.dataset_id, T_DATASET_VERSION.version DESC`,
-            [DatasetIds]
+            [DatasetIds, TrueFalse.True]
         );
 
         for (const versionRow of versionRows) {
@@ -486,9 +486,10 @@ export class DatasetBusiness {
              INNER JOIN T_DATASET_VERSION
                 ON T_DATASET_VERSION.dataset_id = T_DATASET.id
                AND T_DATASET_VERSION.version = ?
+               AND T_DATASET_VERSION.is_active = ?
              WHERE T_DATASET.dataset_uid = ?
              LIMIT 1`,
-            [DatasetVersion, DatasetUid]
+            [DatasetVersion, TrueFalse.True, DatasetUid]
         );
 
         // The dataset exists (ownership was checked), so no row means the version is missing
@@ -1173,6 +1174,132 @@ export class DatasetBusiness {
         } finally {
             connection.release();
         }
+    }
+
+
+    /* Deletes a dataset version and every version that supersedes it, directly or through other versions.
+    Backs up their parquet files first; on any error restores the files and rolls back, so it's all or nothing.
+    Returns an error message, or null on success. */
+    static async DeleteVersion(UserId: number, DatasetUid: string, DatasetVersion: number): Promise<string | null> {
+        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
+        if (typeof datasetIdOrError === "string") {
+            return datasetIdOrError;
+        }
+
+        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+            return "A valid dataset version is required.";
+        }
+
+        const datasetId = datasetIdOrError;
+        const pool = await ConnectionPool;
+
+        // Files that were backed up, so a failure can put them back
+        const backups: { filePath: string; backupPath: string }[] = [];
+
+        const connection = await pool.getConnection();
+        try {
+            await connection.beginTransaction();
+
+            // Locks the dataset row so no new version can be added while deleting
+            await connection.query(`SELECT id FROM T_DATASET WHERE id = ? FOR UPDATE`, [datasetId]);
+
+            // Reads the selected version and all versions that supersede it, at any depth
+            const [treeRows] = await connection.query<(RowDataPacket & { id: number; version: number; processing_status: number })[]>(
+                `WITH RECURSIVE VersionTree AS (
+                     SELECT id, version, processing_status
+                     FROM T_DATASET_VERSION
+                     WHERE dataset_id = ? AND version = ? AND is_active = ?
+                     UNION ALL
+                     SELECT ChildVersion.id, ChildVersion.version, ChildVersion.processing_status
+                     FROM T_DATASET_VERSION AS ChildVersion
+                     INNER JOIN VersionTree ON ChildVersion.supersedes_id = VersionTree.id
+                     WHERE ChildVersion.is_active = ?
+                 )
+                 SELECT id, version, processing_status FROM VersionTree ORDER BY version`,
+                [datasetId, DatasetVersion, TrueFalse.True, TrueFalse.True]
+            );
+
+            if (treeRows.length === 0) {
+                await connection.rollback();
+                return "Dataset version not found.";
+            }
+
+            // Checks none of these versions is queued or processing
+            const busy = treeRows.find((Row) => Row.processing_status === DatasetProcessingStatus.IN_QUEUE
+                || Row.processing_status === DatasetProcessingStatus.PROCESSING);
+
+            if (busy !== undefined) {
+                await connection.rollback();
+                return `${GenerateDatasetVersionLabel(Number(busy.version))} is currently queued or being processed. Try again once it finishes.`;
+            }
+
+            const versionLabels = treeRows.map((Row) => GenerateDatasetVersionLabel(Number(Row.version)));
+
+            // Backs up each version's parquet file next to it (failed versions may have no file)
+            for (const Row of treeRows) {
+                const filePath = BuildIngestVersionedFilePath(DatasetUid, Number(Row.version));
+
+                if (!fs.existsSync(filePath)) {
+                    continue;
+                }
+
+                const backupPath = filePath.replace(/\.parquet$/, "_bkp.parquet");
+                await fs.promises.copyFile(filePath, backupPath);
+                backups.push({ filePath, backupPath });
+            }
+
+            // Marks the versions inactive
+            await connection.query(
+                `UPDATE T_DATASET_VERSION SET is_active = ?, modified_on = NOW(3) WHERE id IN (?)`,
+                [TrueFalse.False, treeRows.map((Row) => Row.id)]
+            );
+
+            await connection.execute(
+                `UPDATE T_DATASET SET modified_on = NOW(3) WHERE id = ?`,
+                [datasetId]
+            );
+
+            await this.InsertIntoDatasetHistory(
+                connection,
+                datasetId,
+                DatasetActionType.DATASET_VERSION_DELETION,
+                `Deleted ${versionLabels.join(", ")}.`
+            );
+
+            // Deletes the versions' parquet files
+            for (const Backup of backups) {
+                await fs.promises.rm(Backup.filePath, { force: true });
+            }
+
+            await connection.commit();
+        } catch (error) {
+            try { await connection.rollback(); } catch { /* ignore */ }
+
+            // Puts the files back from their backups, then removes the backups
+            for (const Backup of backups) {
+                try {
+                    await fs.promises.copyFile(Backup.backupPath, Backup.filePath);
+                    await fs.promises.rm(Backup.backupPath, { force: true });
+                } catch (restoreError) {
+                    await Logger.Error(`Failed to restore ${Backup.filePath} from ${Backup.backupPath}`, restoreError, String(UserId));
+                }
+            }
+
+            throw error;
+        } finally {
+            connection.release();
+        }
+
+        // Removes the backups once everything is committed
+        for (const Backup of backups) {
+            try {
+                await fs.promises.rm(Backup.backupPath, { force: true });
+            } catch (cleanupError) {
+                await Logger.Error(`Failed to remove backup ${Backup.backupPath}`, cleanupError, String(UserId));
+            }
+        }
+
+        return null;
     }
 
 

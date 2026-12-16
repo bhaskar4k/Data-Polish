@@ -46,6 +46,10 @@ export class DatasetService {
         return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.Delete, { datasetUid });
     }
 
+    DeleteVersion(datasetUid: string, datasetVersion: number): Observable<ApiResponseDto> {
+        return this.http.post<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.DeleteVersion, { datasetUid, datasetVersion });
+    }
+
     GetDetails(datasetUid: string, datasetVersion: number): Observable<ApiResponseDto> {
         return this.http.get<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.GetDetails + '/' + encodeURIComponent(datasetUid) + '/' + datasetVersion);
     }

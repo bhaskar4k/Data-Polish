@@ -20,6 +20,7 @@ DatasetRouter.post("/UpdateName", DatasetController.UpdateName);
 DatasetRouter.post("/UpdateColumnName", DatasetController.UpdateColumnName);
 DatasetRouter.post("/DeleteColumn", DatasetController.DeleteColumn);
 DatasetRouter.post("/Delete", DatasetController.Delete);
+DatasetRouter.post("/DeleteVersion", DatasetController.DeleteVersion);
 DatasetRouter.post("/Restore", DatasetController.Restore);
 
 export default DatasetRouter;

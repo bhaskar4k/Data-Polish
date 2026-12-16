@@ -80,9 +80,9 @@ export class DatasetService {
     }
 
     // Streams the raw file the user uploaded, in the same type it was uploaded in
-    UnprocessedDatasetDownload(datasetUid: string): Observable<HttpResponse<Blob>> {
+    UnprocessedDataset(datasetUid: string): Observable<HttpResponse<Blob>> {
         return this.http.get(
-            GetBaseURL() + Endpoints.Download.UnprocessedDatasetDownload + '/' + encodeURIComponent(datasetUid),
+            GetBaseURL() + Endpoints.Download.UnprocessedDataset + '/' + encodeURIComponent(datasetUid),
             { observe: 'response', responseType: 'blob' }
         );
     }

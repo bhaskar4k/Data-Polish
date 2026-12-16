@@ -11,9 +11,9 @@ import { Logger } from "../log/Logger";
 
 export class DownloadController {
     /* Streams the raw file the user uploaded, in the same type it was uploaded in. */
-    static async UnprocessedDatasetDownload(req: Request, res: Response): Promise<void> {
+    static async UnprocessedDataset(req: Request, res: Response): Promise<void> {
         try {
-            await Logger.Info("UnprocessedDatasetDownload -> Called", req.UserData?.id);
+            await Logger.Info("UnprocessedDataset -> Called", req.UserData?.id);
 
             const datasetUid = String(req.params.datasetUid ?? "").trim();
             const userId = Number(req.UserData!.id);
@@ -25,7 +25,7 @@ export class DownloadController {
                 return;
             }
 
-            const plan = await DownloadBusiness.UnprocessedDatasetDownload(datasetIdOrError);
+            const plan = await DownloadBusiness.UnprocessedDatasetDownloadPlan(datasetIdOrError);
             if (typeof plan === "string") {
                 res.status(HttpStatusCode.OK).json(new ErrorDto(false, plan, HttpStatusCode.BAD_REQUEST));
                 return;
@@ -40,7 +40,7 @@ export class DownloadController {
             // Streams the raw file to the response
             const stream = fs.createReadStream(plan.filePath);
             stream.on("error", (streamError) => {
-                void Logger.Error("UnprocessedDatasetDownload file stream error", streamError, userId);
+                void Logger.Error("UnprocessedDataset file stream error", streamError, userId);
                 if (!res.headersSent) {
                     res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).end();
                 } else {
@@ -49,7 +49,7 @@ export class DownloadController {
             });
             stream.pipe(res);
         } catch (error) {
-            await Logger.Error("UnprocessedDatasetDownload Error", error, req.UserData?.id);
+            await Logger.Error("UnprocessedDataset Error", error, req.UserData?.id);
 
             if (!res.headersSent) {
                 res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(

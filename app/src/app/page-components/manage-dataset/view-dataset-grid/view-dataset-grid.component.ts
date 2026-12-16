@@ -231,7 +231,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     this.DownloadingVersionKeys.add(downloadKey);
     this.MatProgressBar = true;
     this.StreamBlob(
-      this.datasetService.UnprocessedDatasetDownload(row.datasetUid),
+      this.datasetService.UnprocessedDataset(row.datasetUid),
       downloadKey,
       `${row.fileName}${row.extension}`
     );

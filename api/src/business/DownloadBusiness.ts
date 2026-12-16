@@ -9,7 +9,7 @@ import { BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil"
 export class DownloadBusiness {
     /* Returns the path and download name of the raw file the user uploaded, in its original type.
     Works for unprocessed datasets too. Returns an error message on failure. */
-    static async UnprocessedDatasetDownload(DatasetId: number): Promise<DatasetRawDownloadPlan | string> {
+    static async UnprocessedDatasetDownloadPlan(DatasetId: number): Promise<DatasetRawDownloadPlan | string> {
         const pool = await ConnectionPool;
 
         // Reads the dataset's name, type and upload status

@@ -4,12 +4,13 @@ import { DatasetProcessingPayload, QueueStatus } from "../entity/ProcessingEntit
 import { DatasetRowForProcessing, DatafileMetadata, ColumnLookupRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
-import { TrueFalse } from "../enum/CommonEnum";
+import { Status, TrueFalse } from "../enum/CommonEnum";
 import { RunPython } from "../python-manager/PythonManager";
 import { BuildRawFilePath, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetBusiness } from "./DatasetBusiness";
+import { CommonBusiness } from "./CommonBusiness";
 
 
 const JobStatusUrl = `http://${process.env.JOB_HTTP_HOST || "127.0.0.1"}:${Number(process.env.JOB_HTTP_PORT) || 3100}/${process.env.JOB_STATUS_ENDPOINT || 'queue-status'}`;
@@ -265,10 +266,10 @@ export class ProcessingBusiness {
             userId = Number(dataset.created_by);
 
             // Loads version 1 of the dataset, which the upload creates
-            const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, 1);
+            const datasetVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, 1, userId, Status.Active);
 
-            if (datasetVersion === null) {
-                await Logger.Error(`Dataset ${DatasetId} has no version 1 while processing.`, undefined, userId);
+            if (typeof datasetVersion === "string") {
+                await Logger.Error(`Dataset ${DatasetId} version 1 can't be processed: ${datasetVersion}`, undefined, userId);
                 return;
             }
 
@@ -374,10 +375,10 @@ export class ProcessingBusiness {
             userId = Number(dataset.created_by);
 
             // Loads the new version, which UpdateColumnName created
-            const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, DatasetVersion);
+            const datasetVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, DatasetVersion, userId, Status.Active);
 
-            if (datasetVersion === null) {
-                await Logger.Error(`Dataset ${DatasetId} has no version ${DatasetVersion} while renaming a column.`, undefined, userId);
+            if (typeof datasetVersion === "string") {
+                await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} can't be renamed: ${datasetVersion}`, undefined, userId);
                 return;
             }
 
@@ -387,10 +388,10 @@ export class ProcessingBusiness {
             await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Column renaming has been started for ${versionLabel}.`);
 
             // Loads the source version the rename is based on
-            const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, SourceDatasetVersion);
+            const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
 
-            if (sourceVersion === null) {
-                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId} not found.`);
+            if (typeof sourceVersion === "string") {
+                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId}: ${sourceVersion}`);
             }
 
             // Reads the column's current name in the source version
@@ -504,10 +505,10 @@ export class ProcessingBusiness {
             userId = Number(dataset.created_by);
 
             // Loads the new version, which DeleteColumn created
-            const datasetVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, DatasetVersion);
+            const datasetVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, DatasetVersion, userId, Status.Active);
 
-            if (datasetVersion === null) {
-                await Logger.Error(`Dataset ${DatasetId} has no version ${DatasetVersion} while deleting a column.`, undefined, userId);
+            if (typeof datasetVersion === "string") {
+                await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} can't have a column deleted: ${datasetVersion}`, undefined, userId);
                 return;
             }
 
@@ -517,10 +518,10 @@ export class ProcessingBusiness {
             await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Column deletion has been started for ${versionLabel}.`);
 
             // Loads the source version the delete is based on
-            const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, DatasetId, SourceDatasetVersion);
+            const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
 
-            if (sourceVersion === null) {
-                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId} not found.`);
+            if (typeof sourceVersion === "string") {
+                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId}: ${sourceVersion}`);
             }
 
             // Reads the column's name in the source version

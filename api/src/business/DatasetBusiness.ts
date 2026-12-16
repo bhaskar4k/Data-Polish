@@ -39,20 +39,6 @@ export class DatasetBusiness {
     }
 
 
-    /* Returns the given active version of a dataset from T_DATASET_VERSION, or null if it doesn't exist. */
-    static async GetDatasetVersionRow(pool: Pool, DatasetId: number, DatasetVersion: number): Promise<DatasetVersionRow | null> {
-        const [versionRows] = await pool.query<DatasetVersionRow[]>(
-            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on
-             FROM T_DATASET_VERSION
-             WHERE dataset_id = ? AND version = ? AND is_active = ?
-             LIMIT 1`,
-            [DatasetId, DatasetVersion, TrueFalse.True]
-        );
-
-        return versionRows.length === 0 ? null : versionRows[0];
-    }
-
-
     /* Adds 1 to the dataset's version counter in its own transaction, commits it and returns the new version.
     Creates the counter row on first use, starting from the dataset's highest existing version. */
     static async GetNextDatasetVersion(pool: Pool, DatasetId: number, CreatedBy: number): Promise<number> {
@@ -368,10 +354,9 @@ export class DatasetBusiness {
         }
 
         // Reads version 1 of the dataset, which the upload creates
-        const version = await DatasetBusiness.GetDatasetVersionRow(pool, dataset.id, 1);
-
-        if (version === null) {
-            return "Dataset upload had an issue. Please delete this unprocessed dataset and upload it again.";
+        const version = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, 1, UserId, Status.Active);
+        if (typeof version === "string") {
+            return version;
         }
 
         // Checks version 1 isn't queued or processed
@@ -434,10 +419,6 @@ export class DatasetBusiness {
         const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
         if (typeof versionOrError === "string") {
             return versionOrError;
-        }
-
-        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
-            return "A valid dataset version is required.";
         }
 
         const pool = await ConnectionPool;
@@ -522,25 +503,15 @@ export class DatasetBusiness {
             return datasetIdOrError;
         }
 
-        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
-        if (typeof versionOrError === "string") {
-            return versionOrError;
-        }
-
-        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
-            return "A valid dataset version is required.";
+        const version = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof version === "string") {
+            return version;
         }
 
         const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        // Checks the version exists and is processed
-        const version = await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, DatasetVersion);
-
-        if (version === null) {
-            return "Dataset version not found.";
-        }
-
+        // Checks the version is processed
         if (version.is_processed !== TrueFalse.True) {
             return "Dataset version is not processed yet.";
         }
@@ -872,13 +843,9 @@ export class DatasetBusiness {
             return datasetIdOrError;
         }
 
-        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
-        if (typeof versionOrError === "string") {
-            return versionOrError;
-        }
-
-        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
-            return "A valid dataset version is required.";
+        const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof sourceVersion === "string") {
+            return sourceVersion;
         }
 
         if (!Number.isFinite(ColumnId) || ColumnId <= 0) {
@@ -902,13 +869,7 @@ export class DatasetBusiness {
         const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        // Checks the source version exists and is processed
-        const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, DatasetVersion);
-
-        if (sourceVersion === null) {
-            return "Dataset version not found.";
-        }
-
+        // Checks the source version is processed
         if (sourceVersion.is_processed !== TrueFalse.True) {
             return "Dataset version is not processed yet.";
         }
@@ -999,13 +960,9 @@ export class DatasetBusiness {
             return datasetIdOrError;
         }
 
-        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
-        if (typeof versionOrError === "string") {
-            return versionOrError;
-        }
-
-        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
-            return "A valid dataset version is required.";
+        const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof sourceVersion === "string") {
+            return sourceVersion;
         }
 
         if (!Number.isFinite(ColumnId) || ColumnId <= 0) {
@@ -1015,13 +972,7 @@ export class DatasetBusiness {
         const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        // Checks the source version exists and is processed
-        const sourceVersion = await DatasetBusiness.GetDatasetVersionRow(pool, datasetId, DatasetVersion);
-
-        if (sourceVersion === null) {
-            return "Dataset version not found.";
-        }
-
+        // Checks the source version is processed
         if (sourceVersion.is_processed !== TrueFalse.True) {
             return "Dataset version is not processed yet.";
         }
@@ -1217,10 +1168,6 @@ export class DatasetBusiness {
         const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
         if (typeof versionOrError === "string") {
             return versionOrError;
-        }
-
-        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
-            return "A valid dataset version is required.";
         }
 
         const datasetId = datasetIdOrError;

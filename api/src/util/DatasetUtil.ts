@@ -2,6 +2,8 @@ import path from "path";
 import { Dropdown } from "../entity/CommonEntity";
 import { TrueFalse } from "../enum/CommonEnum";
 import { StatusLabels } from "../enum/FileUploadStatus";
+import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
+import { DatasetProcessingPayload } from "../entity/ProcessingEntity";
 
 
 const RAW_UPLOAD_PATH = process.env.RAW_UPLOAD_PATH;
@@ -19,6 +21,7 @@ if (!DOWNLOAD_TEMP_PATH) {
 }
 
 const UploadedFileName = process.env.UPLOAD_FILE_NAME || "UploadedFile";
+const DatasetProcessingQueue = process.env.RABBITMQ_DATASET_PROCESSING_QUEUE_NAME || "DATASET_PROCESSING";
 
 
 /* Returns the allowed upload extensions from .env, lower-case and starting with a dot. */
@@ -116,4 +119,15 @@ export function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse =
     params.push(...searchParams);
 
     return { where: `WHERE ${clauses.join(" AND ")}`, params };
+}
+
+/* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
+export async function SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
+    const channel = GetRabbitMqChannel();
+    await channel.assertQueue(DatasetProcessingQueue, { durable: true });
+    channel.sendToQueue(
+        DatasetProcessingQueue,
+        Buffer.from(JSON.stringify(Payload)),
+        { persistent: true, contentType: "application/json" }
+    );
 }

@@ -4,17 +4,15 @@ import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow, DatasetVersionDetail, DatasetVersionDetailRow } from "../entity/DatasetEntity";
-import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
 import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildWhere, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildWhere, SendToDatasetProcessingQueue, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetActionType, DatasetProcessingActionType } from "../enum/DatasetActionType";
-import { DatasetProcessingPayload } from "../entity/ProcessingEntity";
 import { Pool, PoolConnection } from "mysql2/promise";
 
 
@@ -23,7 +21,6 @@ const PythonProcessingTimeoutMs = Number(process.env.DATASET_PROCESSING_TIMEOUT_
 const AutoDeletionDays = Number(process.env.AUTO_DELETION_TIME_IN_DAYS) || 30;
 const SecondsPerDay = 24 * 60 * 60;
 const TopNRowDatasetPreview = Math.max(1, Number(process.env.TOP_N_ROW_DATASET_PREVIEW) || 1000);
-const DatasetProcessingQueue = process.env.RABBITMQ_DATASET_PROCESSING_QUEUE_NAME || "DATASET_PROCESSING";
 
 
 
@@ -188,18 +185,6 @@ export class DatasetBusiness {
         }
 
         return versionDetails;
-    }
-
-
-    /* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
-    static async SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
-        const channel = GetRabbitMqChannel();
-        await channel.assertQueue(DatasetProcessingQueue, { durable: true });
-        channel.sendToQueue(
-            DatasetProcessingQueue,
-            Buffer.from(JSON.stringify(Payload)),
-            { persistent: true, contentType: "application/json" }
-        );
     }
 
 
@@ -398,7 +383,7 @@ export class DatasetBusiness {
         }
 
         // Sends version 1 to the processing queue to convert the raw file to parquet
-        await DatasetBusiness.SendToDatasetProcessingQueue({
+        await SendToDatasetProcessingQueue({
             datasetId: Number(dataset.id),
             datasetVersion: 1,
             actionType: DatasetProcessingActionType.RAW_TO_INGESTION_PROCESSING
@@ -938,7 +923,7 @@ export class DatasetBusiness {
         }
 
         // Sends the new version to the processing queue to do the rename
-        await DatasetBusiness.SendToDatasetProcessingQueue({
+        await SendToDatasetProcessingQueue({
             datasetId,
             datasetVersion: newVersion,
             actionType: DatasetProcessingActionType.COLUMN_RENAMING,
@@ -1033,7 +1018,7 @@ export class DatasetBusiness {
         }
 
         // Sends the new version to the processing queue to do the delete
-        await DatasetBusiness.SendToDatasetProcessingQueue({
+        await SendToDatasetProcessingQueue({
             datasetId,
             datasetVersion: newVersion,
             actionType: DatasetProcessingActionType.COLUMN_DELETION,

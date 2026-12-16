@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Endpoints, GetBaseURL } from '../endpoints/endpoint';
 import { ApiResponseDto } from '../models/dto.model';
@@ -60,30 +60,6 @@ export class DatasetService {
 
     Preview(datasetUid: string, datasetVersion: number): Observable<ApiResponseDto> {
         return this.http.get<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.Preview + '/' + encodeURIComponent(datasetUid) + '/' + datasetVersion);
-    }
-
-    // Generates the download file(s) of one processed version; data is true on success
-    PrepareDownloadIngestedDataset(datasetUid: string, datasetVersion: number, downloadedFileType: number): Observable<ApiResponseDto> {
-        return this.http.post<ApiResponseDto>(
-            GetBaseURL() + Endpoints.Download.PrepareDownloadIngestedDataset,
-            { datasetUid, datasetVersion, downloadedFileType }
-        );
-    }
-
-    // Streams a prepared processed version: one CSV/Parquet file, or a zip for Excel
-    ProcessedDataset(datasetUid: string, datasetVersion: number, downloadedFileType: number): Observable<HttpResponse<Blob>> {
-        return this.http.get(
-            GetBaseURL() + Endpoints.Download.ProcessedDataset + '/' + encodeURIComponent(datasetUid) + '/' + datasetVersion + '/' + downloadedFileType,
-            { observe: 'response', responseType: 'blob' }
-        );
-    }
-
-    // Streams the raw file the user uploaded, in the same type it was uploaded in
-    UnprocessedDataset(datasetUid: string): Observable<HttpResponse<Blob>> {
-        return this.http.get(
-            GetBaseURL() + Endpoints.Download.UnprocessedDataset + '/' + encodeURIComponent(datasetUid),
-            { observe: 'response', responseType: 'blob' }
-        );
     }
 
     UpdateName(datasetUid: string, newName: string): Observable<ApiResponseDto> {

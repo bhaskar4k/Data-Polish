@@ -5,9 +5,9 @@ import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 import { DatasetService } from '../../../services/dataset.service';
+import { DownloadService } from '../../../services/download.service';
 import { DatasetItem, DatasetVersionDetail } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL, DatasetProcessingStatus } from '../../../enums/dataset-processing-status.enum';
@@ -17,7 +17,6 @@ import { CustomAlertComponent } from '../../../page-components-shared/custom-ale
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
 import { EditDatasetNameComponent, EditDatasetNameDialogData, EditDatasetNameDialogResult } from '../edit-dataset-name/edit-dataset-name.component';
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
-import { DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult } from '../../../page-components-shared/download-ingested-dataset/download-ingested-dataset.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -83,6 +82,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
 
   constructor(
     private datasetService: DatasetService,
+    private downloadService: DownloadService,
     private dialog: MatDialog,
     private router: Router
   ) { }
@@ -168,111 +168,23 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     return row.isActive && row.status === FileUploadStatus.COMPLETED && (version.isProcessed || version.previousVersion === null);
   }
 
+  // Downloads one version through the shared download service
   OnDownload(row: DatasetItem, version: DatasetVersionDetail): void {
     const downloadKey = row.datasetUid + ':' + version.version;
     if (this.DownloadingVersionKeys.has(downloadKey)) {
       return;
     }
 
-    // Downloads the raw uploaded file when the version isn't processed yet
-    if (!version.isProcessed) {
-      this.StartUnprocessedDatasetDownload(row, downloadKey);
-      return;
-    }
-
-    const dialogRef = this.dialog.open<DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult>(
-      DownloadIngestedDatasetComponent,
-      {
-        data: { datasetUid: row.datasetUid, fileName: row.fileName, extension: row.extension },
-        autoFocus: 'first-tabbable'
+    this.downloadService.DownloadDataset(
+      { datasetUid: row.datasetUid, datasetVersion: version.version, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
+      () => {
+        this.DownloadingVersionKeys.add(downloadKey);
+        this.MatProgressBar = true;
       }
-    );
-
-    dialogRef.afterClosed().subscribe((result) => {
-      if (!result) {
-        return;
-      }
-
-      this.StartIngestedDatasetDownload(row, version.version, result.downloadedFileType, downloadKey);
-    });
-  }
-
-  // Prepares the chosen version's download file(s), then streams them
-  private StartIngestedDatasetDownload(row: DatasetItem, datasetVersion: number, downloadedFileType: number, downloadKey: string): void {
-    this.DownloadingVersionKeys.add(downloadKey);
-    this.MatProgressBar = true;
-
-    this.datasetService.PrepareDownloadIngestedDataset(row.datasetUid, datasetVersion, downloadedFileType).subscribe({
-      next: response => {
-        if (!response.success || response.data !== true) {
-          this.DownloadingVersionKeys.delete(downloadKey);
-          this.MatProgressBar = false;
-          this.dialog.open(CustomAlertComponent, {
-            data: { text: response.message, type: ResponseTypeColor.ERROR }
-          });
-          return;
-        }
-
-        // Uses the server's file name; the dataset name is only a fallback
-        this.StreamBlob(this.datasetService.ProcessedDataset(row.datasetUid, datasetVersion, downloadedFileType), downloadKey, row.fileName);
-      },
-      error: () => {
-        this.DownloadingVersionKeys.delete(downloadKey);
-        this.MatProgressBar = false;
-        this.dialog.open(CustomAlertComponent, {
-          data: { text: 'Failed to prepare the download.', type: ResponseTypeColor.ERROR }
-        });
-      }
-    });
-  }
-
-  // Streams the raw uploaded file in the type the user uploaded it
-  private StartUnprocessedDatasetDownload(row: DatasetItem, downloadKey: string): void {
-    this.DownloadingVersionKeys.add(downloadKey);
-    this.MatProgressBar = true;
-    this.StreamBlob(
-      this.datasetService.UnprocessedDataset(row.datasetUid),
-      downloadKey,
-      `${row.fileName}${row.extension}`
-    );
-  }
-
-  private StreamBlob(request$: Observable<HttpResponse<Blob>>, downloadKey: string, suggestedName: string): void {
-    request$.subscribe({
-      next: response => {
-        this.DownloadingVersionKeys.delete(downloadKey);
-        this.MatProgressBar = false;
-
-        if (!response.body) {
-          this.dialog.open(CustomAlertComponent, {
-            data: { text: 'Download returned no file.', type: ResponseTypeColor.ERROR }
-          });
-          return;
-        }
-
-        // Prefer the server's Content-Disposition filename when present so the UI shows what
-        // the backend decided (handles the Excel-zip case). Falls back to the suggested name.
-        const header = response.headers.get('Content-Disposition') ?? '';
-        const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(header);
-        const fileName = decodeURIComponent(match?.[1] ?? match?.[2] ?? suggestedName).trim();
-
-        const url = URL.createObjectURL(response.body);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = fileName;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
-      },
-      error: () => {
-        this.DownloadingVersionKeys.delete(downloadKey);
-        this.MatProgressBar = false;
-        this.dialog.open(CustomAlertComponent, {
-          data: { text: 'Failed to download the dataset.', type: ResponseTypeColor.ERROR }
-        });
-      }
-    });
+    ).pipe(finalize(() => {
+      this.DownloadingVersionKeys.delete(downloadKey);
+      this.MatProgressBar = false;
+    })).subscribe();
   }
 
   // Opens the preview of one version of the dataset

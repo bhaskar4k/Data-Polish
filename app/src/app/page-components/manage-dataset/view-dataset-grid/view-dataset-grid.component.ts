@@ -146,9 +146,9 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     this.router.navigate(['/datasets/view'], { queryParams: { id: datasetUid } });
   }
 
-  // A version can be deleted while its dataset is active and it isn't queued or processing
+  // A version can be deleted while its dataset is active, has more than one version, and it isn't queued or processing
   CanDeleteVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
-    return row.isActive && version.processingStatus !== DatasetProcessingStatus.IN_QUEUE &&
+    return row.isActive && row.versions.length > 1 && version.processingStatus !== DatasetProcessingStatus.IN_QUEUE &&
       version.processingStatus !== DatasetProcessingStatus.PROCESSING;
   }
 

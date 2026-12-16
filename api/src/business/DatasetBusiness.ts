@@ -1195,6 +1195,19 @@ export class DatasetBusiness {
                 return `${GenerateDatasetVersionLabel(Number(busy.version))} is currently queued or being processed. Try again once it finishes.`;
             }
 
+            // Checks at least one active version is left after deleting this version and all its child versions
+            const [activeRows] = await connection.query<(RowDataPacket & { active_count: number })[]>(
+                `SELECT COUNT(*) AS active_count FROM T_DATASET_VERSION WHERE dataset_id = ? AND is_active = ?`,
+                [datasetId, TrueFalse.True]
+            );
+
+            const remainingCount = Number(activeRows[0].active_count) - treeRows.length;
+
+            if (remainingCount < 1) {
+                await connection.rollback();
+                return `Can't delete ${GenerateDatasetVersionLabel(DatasetVersion)}. Deleting it together with its child versions would leave this dataset with no version. At least one version must remain.`;
+            }
+
             const versionIds = treeRows.map((Row) => Row.id);
             const versionLabels = treeRows.map((Row) => GenerateDatasetVersionLabel(Number(Row.version)));
 

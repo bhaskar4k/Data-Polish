@@ -5,13 +5,12 @@ import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow, DatasetVersionDetail, DatasetVersionDetailRow } from "../entity/DatasetEntity";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
-import { StatusLabels } from "../enum/FileUploadStatus";
 import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildWhere, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetActionType, DatasetProcessingActionType } from "../enum/DatasetActionType";
@@ -26,40 +25,6 @@ const SecondsPerDay = 24 * 60 * 60;
 const TopNRowDatasetPreview = Math.max(1, Number(process.env.TOP_N_ROW_DATASET_PREVIEW) || 1000);
 const DatasetProcessingQueue = process.env.RABBITMQ_DATASET_PROCESSING_QUEUE_NAME || "DATASET_PROCESSING";
 
-
-
-/* Builds the WHERE clause for a user's dataset list.
-Always filters by owner and active state; Search also matches name, extension and status. */
-function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse = TrueFalse.True): { where: string; params: any[] } {
-    const clauses: string[] = ["T_DATASET.created_by = ?", "T_DATASET.is_active = ?"];
-    const params: any[] = [UserId, IsActive];
-
-    if (!Search) {
-        return { where: `WHERE ${clauses.join(" AND ")}`, params };
-    }
-
-    // Escapes LIKE wildcards in the search term
-    const term = Search.toLowerCase();
-    const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-
-    const searchClauses = ["T_DATASET.filename LIKE ?", "T_DATASET.extension LIKE ?", "CONCAT(T_DATASET.filename, T_DATASET.extension) LIKE ?"];
-    const searchParams: any[] = [like, like, like];
-
-    // Matches status labels that contain the search term
-    const matchedStatuses = Object.entries(StatusLabels)
-        .filter(([label]) => label.includes(term))
-        .map(([, status]) => status);
-
-    if (matchedStatuses.length > 0) {
-        searchClauses.push(`T_DATASET.status IN (${matchedStatuses.map(() => "?").join(", ")})`);
-        searchParams.push(...matchedStatuses);
-    }
-
-    clauses.push(`(${searchClauses.join(" OR ")})`);
-    params.push(...searchParams);
-
-    return { where: `WHERE ${clauses.join(" AND ")}`, params };
-}
 
 
 export class DatasetBusiness {

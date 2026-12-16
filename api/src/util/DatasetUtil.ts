@@ -1,5 +1,7 @@
 import path from "path";
 import { Dropdown } from "../entity/CommonEntity";
+import { TrueFalse } from "../enum/CommonEnum";
+import { StatusLabels } from "../enum/FileUploadStatus";
 
 
 const RAW_UPLOAD_PATH = process.env.RAW_UPLOAD_PATH;
@@ -81,4 +83,37 @@ export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: strin
 export function SanitizeDownloadBaseName(RawName: string): string {
     const Cleaned = (RawName ?? "").trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
     return Cleaned.length > 0 ? Cleaned : "dataset";
+}
+
+/* Builds the WHERE clause for a user's dataset list.
+Always filters by owner and active state; Search also matches name, extension and status. */
+export function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse = TrueFalse.True): { where: string; params: any[] } {
+    const clauses: string[] = ["T_DATASET.created_by = ?", "T_DATASET.is_active = ?"];
+    const params: any[] = [UserId, IsActive];
+
+    if (!Search) {
+        return { where: `WHERE ${clauses.join(" AND ")}`, params };
+    }
+
+    // Escapes LIKE wildcards in the search term
+    const term = Search.toLowerCase();
+    const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+
+    const searchClauses = ["T_DATASET.filename LIKE ?", "T_DATASET.extension LIKE ?", "CONCAT(T_DATASET.filename, T_DATASET.extension) LIKE ?"];
+    const searchParams: any[] = [like, like, like];
+
+    // Matches status labels that contain the search term
+    const matchedStatuses = Object.entries(StatusLabels)
+        .filter(([label]) => label.includes(term))
+        .map(([, status]) => status);
+
+    if (matchedStatuses.length > 0) {
+        searchClauses.push(`T_DATASET.status IN (${matchedStatuses.map(() => "?").join(", ")})`);
+        searchParams.push(...matchedStatuses);
+    }
+
+    clauses.push(`(${searchClauses.join(" OR ")})`);
+    params.push(...searchParams);
+
+    return { where: `WHERE ${clauses.join(" AND ")}`, params };
 }

@@ -274,49 +274,6 @@ export class DatasetController {
     }
 
 
-    /* Streams the original uploaded file. */
-    static async DownloadRawDataset(req: Request, res: Response): Promise<void> {
-        try {
-            await Logger.Info("DownloadRawDataset -> Called", req.UserData?.id);
-
-            const datasetUid = String(req.params.datasetUid ?? "").trim();
-            const userId = Number(req.UserData!.id);
-
-            const plan = await DatasetBusiness.ResolveDownloadRawDataset(userId, datasetUid);
-
-            if (typeof plan === "string") {
-                res.status(HttpStatusCode.OK).json(new ErrorDto(false, plan, HttpStatusCode.BAD_REQUEST));
-                return;
-            }
-
-            // Sets the download name; the UTF-8 form keeps non-ASCII names working
-            const asciiFallback = plan.suggestedDownloadName.replace(/[^\x20-\x7e]/g, "_");
-            const disposition = `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(plan.suggestedDownloadName)}`;
-            res.setHeader("Content-Disposition", disposition);
-            res.setHeader("Content-Type", "application/octet-stream");
-
-            const stream = fs.createReadStream(plan.filePath);
-            stream.on("error", (streamError) => {
-                void Logger.Error("DownloadRawDataset file stream error", streamError, userId);
-                if (!res.headersSent) {
-                    res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).end();
-                } else {
-                    res.destroy(streamError as Error);
-                }
-            });
-            stream.pipe(res);
-        } catch (error) {
-            await Logger.Error("DownloadRawDataset Error", error, req.UserData?.id);
-
-            if (!res.headersSent) {
-                res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
-                    new ErrorDto(null, "An unexpected error occurred while downloading the raw dataset.", HttpStatusCode.INTERNAL_SERVER_ERROR)
-                );
-            }
-        }
-    }
-
-
     /* Returns the first rows of one processed version of a dataset. */
     static async Preview(req: Request, res: Response): Promise<void> {
         try {

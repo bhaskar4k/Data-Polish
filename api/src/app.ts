@@ -13,6 +13,7 @@ import DataCleaningRouter from "./router/DataCleaningRoutes";
 import DatasetHistoryRouter from "./router/DatasetHistoryRoutes";
 import UserStorageRouter from "./router/UserStorageRoutes";
 import UserProfileRouter from "./router/UserProfileRoutes";
+import DownloadRouter from "./router/DownloadRoutes";
 import CorsConfig from "./config/CorsConfig";
 
 const app = express();
@@ -31,6 +32,7 @@ app.use("/Api/DataCleaning", DataCleaningRouter);
 app.use("/Api/DatasetHistory", DatasetHistoryRouter);
 app.use("/Api/UserStorage", UserStorageRouter);
 app.use("/Api/UserProfile", UserProfileRouter);
+app.use("/Api/Download", DownloadRouter);
 
 
 // Health check: confirms the API can reach the database

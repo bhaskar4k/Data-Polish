@@ -13,7 +13,6 @@ DatasetRouter.get("/GetDetails/:datasetUid/:datasetVersion", DatasetController.G
 DatasetRouter.get("/GetDatasetVersionDropdownList/:datasetUid", DatasetController.GetDatasetVersionDropdownList);
 DatasetRouter.get("/Preview/:datasetUid/:datasetVersion", DatasetController.Preview);
 DatasetRouter.get("/DownloadIngestedDataset/:datasetUid", DatasetController.DownloadIngestedDataset);
-DatasetRouter.get("/DownloadRawDataset/:datasetUid", DatasetController.DownloadRawDataset);
 DatasetRouter.post("/PrepareDownloadIngestedDataset", DatasetController.PrepareDownloadIngestedDataset);
 DatasetRouter.post("/Process", DatasetController.Process);
 DatasetRouter.post("/UpdateName", DatasetController.UpdateName);

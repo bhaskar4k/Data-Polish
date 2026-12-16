@@ -4,12 +4,12 @@ import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow, DatasetVersionDetail, DatasetVersionDetailRow } from "../entity/DatasetEntity";
-import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
+import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan } from "../entity/DatasetEntity";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildWhere, SendToDatasetProcessingQueue, BuildIngestVersionedFilePath, BuildRawFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildWhere, SendToDatasetProcessingQueue, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetActionType, DatasetProcessingActionType } from "../enum/DatasetActionType";
@@ -556,48 +556,6 @@ export class DatasetBusiness {
             rows: response.data,
             rowCount: dataset.row_count === null ? null : Number(dataset.row_count),
             topN: TopNRowDatasetPreview
-        };
-    }
-
-
-    /* Returns the path and download name of the original uploaded file.
-    Works for unprocessed datasets too. Returns an error message on failure. */
-    static async ResolveDownloadRawDataset(UserId: number, DatasetUid: string): Promise<DatasetRawDownloadPlan | string> {
-        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
-        if (typeof datasetIdOrError === "string") {
-            return datasetIdOrError;
-        }
-
-        const pool = await ConnectionPool;
-
-        const [rows] = await pool.query<DatasetDetailRow[]>(
-            `SELECT id, dataset_uid, filename, extension, status, created_by, is_active
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [DatasetUid]
-        );
-
-        const dataset = rows[0];
-
-        if (dataset.status !== FileUploadStatus.COMPLETED) {
-            return "Dataset upload is not completed yet.";
-        }
-
-        const filePath = BuildRawFilePath(DatasetUid, dataset.extension);
-
-        if (!fs.existsSync(filePath)) {
-            return "Raw dataset file is missing on disk.";
-        }
-
-        // Downloads under the dataset's name, not the name stored on disk
-        const safeBase = SanitizeDownloadBaseName(dataset.filename);
-        const suggestedDownloadName = `${safeBase}${dataset.extension}`;
-
-        return {
-            datasetUid: dataset.dataset_uid,
-            filePath,
-            suggestedDownloadName
         };
     }
 

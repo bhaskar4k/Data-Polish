@@ -279,7 +279,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     this.Downloading = true;
     this.MatProgressBar = true;
     this.StreamBlob(
-      this.datasetService.DownloadRawDatasetBlob(dataset.datasetUid),
+      this.datasetService.UnprocessedDatasetDownload(dataset.datasetUid),
       `${dataset.fileName}${dataset.extension}`
     );
   }

@@ -79,11 +79,10 @@ export class DatasetService {
         );
     }
 
-    // Streams the original uploaded file as-is. Used for unprocessed datasets, where no
-    // parquet mirror exists yet, so the format picker and Python conversion are both skipped.
-    DownloadRawDatasetBlob(datasetUid: string): Observable<HttpResponse<Blob>> {
+    // Streams the raw file the user uploaded, in the same type it was uploaded in
+    UnprocessedDatasetDownload(datasetUid: string): Observable<HttpResponse<Blob>> {
         return this.http.get(
-            GetBaseURL() + Endpoints.Dataset.DownloadRawDataset + '/' + encodeURIComponent(datasetUid),
+            GetBaseURL() + Endpoints.Download.UnprocessedDatasetDownload + '/' + encodeURIComponent(datasetUid),
             { observe: 'response', responseType: 'blob' }
         );
     }

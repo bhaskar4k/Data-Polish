@@ -63,7 +63,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   DeletingUids = new Set<string>();
   DeletingVersionKeys = new Set<string>();
   RenamingUids = new Set<string>();
-  DownloadingUids = new Set<string>();
+  DownloadingVersionKeys = new Set<string>();
   readonly DateFormat = DateFormat;
   readonly ReadableSize = FormatBytes;
   readonly FileIcon = GetFileIconByExtension;
@@ -164,21 +164,20 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     return row.isActive && version.isProcessed;
   }
 
-  CanDownload(row: DatasetItem): boolean {
-    // Processed datasets can be re-exported in any format from the parquet mirror; unprocessed
-    // ones whose upload is complete can still be downloaded as the raw file the user sent.
-    return row.isActive && row.status === FileUploadStatus.COMPLETED;
+  // A processed version can be downloaded; the uploaded version can be downloaded as the raw file before it is processed
+  CanDownloadVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
+    return row.isActive && row.status === FileUploadStatus.COMPLETED && (version.isProcessed || version.previousVersion === null);
   }
 
-  OnDownload(row: DatasetItem): void {
-    if (this.DownloadingUids.has(row.datasetUid)) {
+  OnDownload(row: DatasetItem, version: DatasetVersionDetail): void {
+    const downloadKey = row.datasetUid + ':' + version.version;
+    if (this.DownloadingVersionKeys.has(downloadKey)) {
       return;
     }
 
-    if (!row.isProcessed) {
-      // No parquet mirror exists yet, so there is nothing to re-encode — just stream the
-      // original uploaded file. Skip the format picker.
-      this.StartRawDatasetDownload(row);
+    // Downloads the raw uploaded file when the version isn't processed yet
+    if (!version.isProcessed) {
+      this.StartUnprocessedDatasetDownload(row, downloadKey);
       return;
     }
 
@@ -195,18 +194,18 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.StartIngestedDatasetDownload(row, result.downloadedFileType);
+      this.StartIngestedDatasetDownload(row, result.downloadedFileType, downloadKey);
     });
   }
 
-  private StartIngestedDatasetDownload(row: DatasetItem, downloadedFileType: number): void {
-    this.DownloadingUids.add(row.datasetUid);
+  private StartIngestedDatasetDownload(row: DatasetItem, downloadedFileType: number, downloadKey: string): void {
+    this.DownloadingVersionKeys.add(downloadKey);
     this.MatProgressBar = true;
 
     this.datasetService.PrepareDownloadIngestedDataset(row.datasetUid, downloadedFileType).subscribe({
       next: response => {
         if (!response.success) {
-          this.DownloadingUids.delete(row.datasetUid);
+          this.DownloadingVersionKeys.delete(downloadKey);
           this.MatProgressBar = false;
           this.dialog.open(CustomAlertComponent, {
             data: { text: response.message, type: ResponseTypeColor.ERROR }
@@ -215,10 +214,10 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         }
 
         const plan = response.data as DatasetDownloadPlan;
-        this.StreamBlob(this.datasetService.DownloadIngestedDatasetBlob(row.datasetUid), row.datasetUid, plan.suggestedDownloadName);
+        this.StreamBlob(this.datasetService.DownloadIngestedDatasetBlob(row.datasetUid), downloadKey, plan.suggestedDownloadName);
       },
       error: () => {
-        this.DownloadingUids.delete(row.datasetUid);
+        this.DownloadingVersionKeys.delete(downloadKey);
         this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to prepare the download.', type: ResponseTypeColor.ERROR }
@@ -227,20 +226,21 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     });
   }
 
-  private StartRawDatasetDownload(row: DatasetItem): void {
-    this.DownloadingUids.add(row.datasetUid);
+  // Streams the raw uploaded file in the type the user uploaded it
+  private StartUnprocessedDatasetDownload(row: DatasetItem, downloadKey: string): void {
+    this.DownloadingVersionKeys.add(downloadKey);
     this.MatProgressBar = true;
     this.StreamBlob(
-      this.datasetService.DownloadRawDatasetBlob(row.datasetUid),
-      row.datasetUid,
+      this.datasetService.UnprocessedDatasetDownload(row.datasetUid),
+      downloadKey,
       `${row.fileName}${row.extension}`
     );
   }
 
-  private StreamBlob(request$: Observable<HttpResponse<Blob>>, datasetUid: string, suggestedName: string): void {
+  private StreamBlob(request$: Observable<HttpResponse<Blob>>, downloadKey: string, suggestedName: string): void {
     request$.subscribe({
       next: response => {
-        this.DownloadingUids.delete(datasetUid);
+        this.DownloadingVersionKeys.delete(downloadKey);
         this.MatProgressBar = false;
 
         if (!response.body) {
@@ -266,7 +266,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         URL.revokeObjectURL(url);
       },
       error: () => {
-        this.DownloadingUids.delete(datasetUid);
+        this.DownloadingVersionKeys.delete(downloadKey);
         this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to download the dataset.', type: ResponseTypeColor.ERROR }

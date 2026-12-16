@@ -123,13 +123,6 @@
                                 <i class="bi bi-clipboard-data"></i>
                             </button>
 
-                            <button type="button" class="app-table-action text-info" matTooltip="Download dataset"
-                                matTooltipPosition="above" aria-label="Download dataset" *ngIf="CanDownload(row)"
-                                [disabled]="DownloadingUids.has(row.datasetUid) || MatProgressBar"
-                                (click)="OnDownload(row)">
-                                <i class="bi bi-cloud-arrow-down-fill"></i>
-                            </button>
-
                             <button type="button" class="app-table-action text-success" matTooltip="Rename dataset"
                                 matTooltipPosition="above" aria-label="Rename dataset"
                                 [disabled]="RenamingUids.has(row.datasetUid) || MatProgressBar" (click)="OnEdit(row)">
@@ -232,6 +225,17 @@
                                                         </button>
                                                         }
 
+                                                        @if (CanDownloadVersion(row, v)) {
+                                                        <button type="button" class="app-table-action text-info"
+                                                            [matTooltip]="'Download ' + v.versionLabel"
+                                                            matTooltipPosition="above"
+                                                            [attr.aria-label]="'Download ' + v.versionLabel"
+                                                            [disabled]="DownloadingVersionKeys.has(row.datasetUid + ':' + v.version) || MatProgressBar"
+                                                            (click)="OnDownload(row, v)">
+                                                            <i class="bi bi-cloud-arrow-down-fill"></i>
+                                                        </button>
+                                                        }
+
                                                         @if (CanDeleteVersion(row, v)) {
                                                         <button type="button" class="app-table-action text-danger"
                                                             [matTooltip]="'Delete ' + v.versionLabel"
@@ -243,7 +247,8 @@
                                                         </button>
                                                         }
 
-                                                        @if (!CanPreviewVersion(row, v) && !CanDeleteVersion(row, v)) {
+                                                        @if (!CanPreviewVersion(row, v) && !CanDownloadVersion(row, v)
+                                                        && !CanDeleteVersion(row, v)) {
                                                         -
                                                         }
                                                     </div>

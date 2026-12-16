@@ -9,7 +9,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog } from '@angular/material/dialog';
 import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { DatasetService } from '../../../services/dataset.service';
-import { DatasetColumnItem, DatasetDetailItem, DatasetDownloadPlan } from '../../../models/dataset.model';
+import { DatasetColumnItem, DatasetDetailItem } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL } from '../../../enums/dataset-processing-status.enum';
 import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
@@ -248,9 +248,9 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     this.Downloading = true;
     this.MatProgressBar = true;
 
-    this.datasetService.PrepareDownloadIngestedDataset(dataset.datasetUid, downloadedFileType).subscribe({
+    this.datasetService.PrepareDownloadIngestedDataset(dataset.datasetUid, Number(this.SelectedVersion?.id), downloadedFileType).subscribe({
       next: response => {
-        if (!response.success) {
+        if (!response.success || response.data !== true) {
           this.Downloading = false;
           this.MatProgressBar = false;
           this.dialog.open(CustomAlertComponent, {
@@ -259,10 +259,10 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
           return;
         }
 
-        const plan = response.data as DatasetDownloadPlan;
+        // Uses the server's file name; the dataset name is only a fallback
         this.StreamBlob(
           this.datasetService.DownloadIngestedDatasetBlob(dataset.datasetUid),
-          plan.suggestedDownloadName
+          dataset.fileName
         );
       },
       error: () => {

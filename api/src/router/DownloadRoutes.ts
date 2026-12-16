@@ -7,5 +7,7 @@ const DownloadRouter = Router();
 DownloadRouter.use(JwtMiddleWare);
 
 DownloadRouter.get("/UnprocessedDataset/:datasetUid", DownloadController.UnprocessedDataset);
+DownloadRouter.post("/PrepareDownloadIngestedDataset", DownloadController.PrepareDownloadIngestedDataset);
+DownloadRouter.get("/DownloadIngestedDataset/:datasetUid", DownloadController.DownloadIngestedDataset);
 
 export default DownloadRouter;

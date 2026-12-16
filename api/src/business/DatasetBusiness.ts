@@ -1,15 +1,13 @@
-import fs from "fs";
 import { ResultSetHeader, RowDataPacket } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetCountRow, DatasetPage, DatasetRow, DatasetVersionRow, DatasetVersionDetail, DatasetVersionDetailRow } from "../entity/DatasetEntity";
-import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn, DatasetDownloadPlan } from "../entity/DatasetEntity";
+import { DatasetColumnItem, DatasetColumnRow, DatasetDetailItem, DatasetDetailResult, DatasetDetailRow, DatasetOwnerRow, DatasetNameRow, ColumnLookupRow, DatasetPreviewResult, DatasetPreviewColumn } from "../entity/DatasetEntity";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
-import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
-import { BuildDatasetDownloadFolderPath, BuildIngestFilePath, BuildWhere, SendToDatasetProcessingQueue, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildWhere, SendToDatasetProcessingQueue, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { SafeGetFileSize } from "../util/FileUtil";
 import { Logger } from "../log/Logger";
 import { DatasetActionType, DatasetProcessingActionType } from "../enum/DatasetActionType";
@@ -560,154 +558,7 @@ export class DatasetBusiness {
     }
 
 
-    /* Generates the download file(s) of a processed dataset (Excel, CSV or Parquet) in a temp folder.
-    The UI then calls DownloadIngestedDataset to fetch them. Returns an error message on failure. */
-    static async PrepareDownloadIngestedDataset(UserId: number, DatasetUid: string, DownloadedFileTypeValue: number): Promise<DatasetDownloadPlan | string> {
-        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
-        if (typeof datasetIdOrError === "string") {
-            return datasetIdOrError;
-        }
 
-        if (DownloadedFileTypeValue !== DownloadedFileType.Excel
-            && DownloadedFileTypeValue !== DownloadedFileType.CSV
-            && DownloadedFileTypeValue !== DownloadedFileType.Parquet) {
-            return "Invalid download file type.";
-        }
-
-        const pool = await ConnectionPool;
-
-        const [rows] = await pool.query<DatasetDetailRow[]>(
-            `SELECT id, dataset_uid, filename, extension, created_by,
-                    is_processed, processing_status, is_active
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [DatasetUid]
-        );
-
-        const dataset = rows[0];
-
-        if (dataset.is_processed !== TrueFalse.True) {
-            return "Dataset is not processed yet.";
-        }
-
-        // Asks Python to write the download file(s)
-        const generatedFileName = SanitizeDownloadBaseName(dataset.filename);
-        const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid);
-        const ingestPath = BuildIngestFilePath(DatasetUid);
-
-        const response = await RunPython<{ files: string[]; format: "excel" | "csv" | "parquet" }>(
-            "GenerateDownloadableIngestedDatasetFile",
-            {
-                IngestDatasetFilepath: ingestPath,
-                DestinationFolderpath: destinationFolderPath,
-                GeneratedFileName: generatedFileName,
-                DownloadedFileType: DownloadedFileTypeValue
-            },
-            PythonProcessingTimeoutMs
-        );
-
-        if (!response.success || !response.data) {
-            await Logger.Error("PrepareDownloadIngestedDataset Python Error", new Error(response.message), UserId);
-            return "Could not prepare the dataset for download. Please try again.";
-        }
-
-        // Excel output can be several files, so it's downloaded as a zip
-        const isArchive = response.data.format === "excel";
-        const suggestedDownloadName = isArchive ? `${generatedFileName}.zip` : response.data.files[0];
-
-        return {
-            datasetUid: dataset.dataset_uid,
-            downloadedFileType: DownloadedFileTypeValue,
-            format: response.data.format,
-            files: response.data.files,
-            suggestedDownloadName,
-            isArchive
-        };
-    }
-
-
-    /* Finds the files PrepareDownloadIngestedDataset generated and returns what to send:
-    one CSV/Parquet file, or the Excel files to zip. Returns an error message on failure. */
-    static async ResolveDownloadIngestedDataset(UserId: number, DatasetUid: string): Promise<DatasetDownloadPlan | string> {
-        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
-        if (typeof datasetIdOrError === "string") {
-            return datasetIdOrError;
-        }
-
-        const pool = await ConnectionPool;
-
-        const [rows] = await pool.query<DatasetDetailRow[]>(
-            `SELECT id, dataset_uid, filename, extension, created_by,
-                    is_processed, processing_status, is_active
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [DatasetUid]
-        );
-
-        const dataset = rows[0];
-
-        if (dataset.is_processed !== TrueFalse.True) {
-            return "Dataset is not processed yet.";
-        }
-
-        const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid);
-        const generatedFileName = SanitizeDownloadBaseName(dataset.filename);
-
-        // Lists the generated files
-        let entries: string[];
-        try {
-            entries = (await fs.promises.readdir(destinationFolderPath)).sort();
-        } catch {
-            return "Download has not been prepared. Please try again.";
-        }
-
-        if (entries.length === 0) {
-            return "Download has not been prepared. Please try again.";
-        }
-
-        // A .csv or .parquet file is sent as is; otherwise the .xlsx files are zipped
-        const csvMatch = entries.find((Name) => Name.toLowerCase().endsWith(".csv"));
-        const parquetMatch = entries.find((Name) => Name.toLowerCase().endsWith(".parquet"));
-
-        if (csvMatch) {
-            return {
-                datasetUid: dataset.dataset_uid,
-                downloadedFileType: DownloadedFileType.CSV,
-                format: "csv",
-                files: [csvMatch],
-                suggestedDownloadName: csvMatch,
-                isArchive: false
-            };
-        }
-
-        if (parquetMatch) {
-            return {
-                datasetUid: dataset.dataset_uid,
-                downloadedFileType: DownloadedFileType.Parquet,
-                format: "parquet",
-                files: [parquetMatch],
-                suggestedDownloadName: parquetMatch,
-                isArchive: false
-            };
-        }
-
-        return {
-            datasetUid: dataset.dataset_uid,
-            downloadedFileType: DownloadedFileType.Excel,
-            format: "excel",
-            files: entries.filter((Name) => Name.toLowerCase().endsWith(".xlsx")),
-            suggestedDownloadName: `${generatedFileName}.zip`,
-            isArchive: true
-        };
-    }
-
-
-    /* Returns the temp folder that holds a dataset's generated download files. */
-    static GetIngestedDatasetDownloadFolderPath(UserId: number, DatasetUid: string): string {
-        return BuildDatasetDownloadFolderPath(UserId, DatasetUid);
-    }
 
 
     /* Renames a dataset and adds a history row in one transaction.

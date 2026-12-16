@@ -28,8 +28,6 @@ export const Endpoints = {
         GetDetails: "Dataset/GetDetails",
         GetDatasetVersionDropdownList: "Dataset/GetDatasetVersionDropdownList",
         Preview: "Dataset/Preview",
-        PrepareDownloadIngestedDataset: "Dataset/PrepareDownloadIngestedDataset",
-        DownloadIngestedDataset: "Dataset/DownloadIngestedDataset",
         Process: "Dataset/Process",
         UpdateName: "Dataset/UpdateName",
         UpdateColumnName: "Dataset/UpdateColumnName",
@@ -60,6 +58,8 @@ export const Endpoints = {
     Download: {
         SingleFile: "file/download/single-file",
         UnprocessedDataset: "Download/UnprocessedDataset",
+        PrepareDownloadIngestedDataset: "Download/PrepareDownloadIngestedDataset",
+        DownloadIngestedDataset: "Download/DownloadIngestedDataset",
     },
     Folder: {
         ValidateFolderAccess: "file/folder/validate-folder-access",

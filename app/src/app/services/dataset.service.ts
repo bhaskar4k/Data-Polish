@@ -62,10 +62,11 @@ export class DatasetService {
         return this.http.get<ApiResponseDto>(GetBaseURL() + Endpoints.Dataset.Preview + '/' + encodeURIComponent(datasetUid) + '/' + datasetVersion);
     }
 
-    PrepareDownloadIngestedDataset(datasetUid: string, downloadedFileType: number): Observable<ApiResponseDto> {
+    // Generates the download file(s) of one processed version; data is true on success
+    PrepareDownloadIngestedDataset(datasetUid: string, datasetVersion: number, downloadedFileType: number): Observable<ApiResponseDto> {
         return this.http.post<ApiResponseDto>(
-            GetBaseURL() + Endpoints.Dataset.PrepareDownloadIngestedDataset,
-            { datasetUid, downloadedFileType }
+            GetBaseURL() + Endpoints.Download.PrepareDownloadIngestedDataset,
+            { datasetUid, datasetVersion, downloadedFileType }
         );
     }
 
@@ -74,7 +75,7 @@ export class DatasetService {
     // so the browser can save the response regardless of content type.
     DownloadIngestedDatasetBlob(datasetUid: string): Observable<HttpResponse<Blob>> {
         return this.http.get(
-            GetBaseURL() + Endpoints.Dataset.DownloadIngestedDataset + '/' + encodeURIComponent(datasetUid),
+            GetBaseURL() + Endpoints.Download.DownloadIngestedDataset + '/' + encodeURIComponent(datasetUid),
             { observe: 'response', responseType: 'blob' }
         );
     }

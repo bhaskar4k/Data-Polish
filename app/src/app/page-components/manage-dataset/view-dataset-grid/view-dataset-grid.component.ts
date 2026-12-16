@@ -18,7 +18,6 @@ import { CustomDialogComponent, CustomDialogData } from '../../../page-component
 import { EditDatasetNameComponent, EditDatasetNameDialogData, EditDatasetNameDialogResult } from '../edit-dataset-name/edit-dataset-name.component';
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
 import { DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult } from '../../../page-components-shared/download-ingested-dataset/download-ingested-dataset.component';
-import { DatasetDownloadPlan } from '../../../models/dataset.model';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -194,17 +193,18 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.StartIngestedDatasetDownload(row, result.downloadedFileType, downloadKey);
+      this.StartIngestedDatasetDownload(row, version.version, result.downloadedFileType, downloadKey);
     });
   }
 
-  private StartIngestedDatasetDownload(row: DatasetItem, downloadedFileType: number, downloadKey: string): void {
+  // Prepares the chosen version's download file(s), then streams them
+  private StartIngestedDatasetDownload(row: DatasetItem, datasetVersion: number, downloadedFileType: number, downloadKey: string): void {
     this.DownloadingVersionKeys.add(downloadKey);
     this.MatProgressBar = true;
 
-    this.datasetService.PrepareDownloadIngestedDataset(row.datasetUid, downloadedFileType).subscribe({
+    this.datasetService.PrepareDownloadIngestedDataset(row.datasetUid, datasetVersion, downloadedFileType).subscribe({
       next: response => {
-        if (!response.success) {
+        if (!response.success || response.data !== true) {
           this.DownloadingVersionKeys.delete(downloadKey);
           this.MatProgressBar = false;
           this.dialog.open(CustomAlertComponent, {
@@ -213,8 +213,8 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
           return;
         }
 
-        const plan = response.data as DatasetDownloadPlan;
-        this.StreamBlob(this.datasetService.DownloadIngestedDatasetBlob(row.datasetUid), downloadKey, plan.suggestedDownloadName);
+        // Uses the server's file name; the dataset name is only a fallback
+        this.StreamBlob(this.datasetService.DownloadIngestedDatasetBlob(row.datasetUid), downloadKey, row.fileName);
       },
       error: () => {
         this.DownloadingVersionKeys.delete(downloadKey);

@@ -12,8 +12,6 @@ DatasetRouter.get("/GetDeleted", DatasetController.GetDeleted);
 DatasetRouter.get("/GetDetails/:datasetUid/:datasetVersion", DatasetController.GetDetails);
 DatasetRouter.get("/GetDatasetVersionDropdownList/:datasetUid", DatasetController.GetDatasetVersionDropdownList);
 DatasetRouter.get("/Preview/:datasetUid/:datasetVersion", DatasetController.Preview);
-DatasetRouter.get("/DownloadIngestedDataset/:datasetUid", DatasetController.DownloadIngestedDataset);
-DatasetRouter.post("/PrepareDownloadIngestedDataset", DatasetController.PrepareDownloadIngestedDataset);
 DatasetRouter.post("/Process", DatasetController.Process);
 DatasetRouter.post("/UpdateName", DatasetController.UpdateName);
 DatasetRouter.post("/UpdateColumnName", DatasetController.UpdateColumnName);

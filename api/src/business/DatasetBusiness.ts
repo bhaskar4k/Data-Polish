@@ -1177,8 +1177,8 @@ export class DatasetBusiness {
     }
 
 
-    /* Deletes a dataset version and every version that supersedes it, directly or through other versions.
-    Backs up their parquet files first; on any error restores the files and rolls back, so it's all or nothing.
+    /* Soft deletes a dataset version and every version that supersedes it, directly or through other versions,
+    in one transaction. Files are kept.
     Returns an error message, or null on success. */
     static async DeleteVersion(UserId: number, DatasetUid: string, DatasetVersion: number): Promise<string | null> {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
@@ -1192,9 +1192,6 @@ export class DatasetBusiness {
 
         const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
-
-        // Files that were backed up, so a failure can put them back
-        const backups: { filePath: string; backupPath: string }[] = [];
 
         const connection = await pool.getConnection();
         try {
@@ -1233,25 +1230,13 @@ export class DatasetBusiness {
                 return `${GenerateDatasetVersionLabel(Number(busy.version))} is currently queued or being processed. Try again once it finishes.`;
             }
 
+            const versionIds = treeRows.map((Row) => Row.id);
             const versionLabels = treeRows.map((Row) => GenerateDatasetVersionLabel(Number(Row.version)));
-
-            // Backs up each version's parquet file next to it (failed versions may have no file)
-            for (const Row of treeRows) {
-                const filePath = BuildIngestVersionedFilePath(DatasetUid, Number(Row.version));
-
-                if (!fs.existsSync(filePath)) {
-                    continue;
-                }
-
-                const backupPath = filePath.replace(/\.parquet$/, "_bkp.parquet");
-                await fs.promises.copyFile(filePath, backupPath);
-                backups.push({ filePath, backupPath });
-            }
 
             // Marks the versions inactive
             await connection.query(
                 `UPDATE T_DATASET_VERSION SET is_active = ?, modified_on = NOW(3) WHERE id IN (?)`,
-                [TrueFalse.False, treeRows.map((Row) => Row.id)]
+                [TrueFalse.False, versionIds]
             );
 
             await connection.execute(
@@ -1266,40 +1251,14 @@ export class DatasetBusiness {
                 `Deleted ${versionLabels.join(", ")}.`
             );
 
-            // Deletes the versions' parquet files
-            for (const Backup of backups) {
-                await fs.promises.rm(Backup.filePath, { force: true });
-            }
-
             await connection.commit();
+            return null;
         } catch (error) {
             try { await connection.rollback(); } catch { /* ignore */ }
-
-            // Puts the files back from their backups, then removes the backups
-            for (const Backup of backups) {
-                try {
-                    await fs.promises.copyFile(Backup.backupPath, Backup.filePath);
-                    await fs.promises.rm(Backup.backupPath, { force: true });
-                } catch (restoreError) {
-                    await Logger.Error(`Failed to restore ${Backup.filePath} from ${Backup.backupPath}`, restoreError, String(UserId));
-                }
-            }
-
             throw error;
         } finally {
             connection.release();
         }
-
-        // Removes the backups once everything is committed
-        for (const Backup of backups) {
-            try {
-                await fs.promises.rm(Backup.backupPath, { force: true });
-            } catch (cleanupError) {
-                await Logger.Error(`Failed to remove backup ${Backup.backupPath}`, cleanupError, String(UserId));
-            }
-        }
-
-        return null;
     }
 
 

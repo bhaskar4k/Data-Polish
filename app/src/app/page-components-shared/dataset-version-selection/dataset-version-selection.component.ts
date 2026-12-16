@@ -17,6 +17,8 @@ import { ResponseTypeColor } from '../../constants/commonConsts';
 })
 export class DatasetVersionSelectionComponent implements OnChanges, OnDestroy {
   @Input() datasetUid: string | null = null;
+  // When true, the latest version (last in the list) is selected once the list loads
+  @Input() autoSelectLatest = false;
   @Output() versionChange = new EventEmitter<Dropdown | null>();
 
   Loading = false;
@@ -85,6 +87,11 @@ export class DatasetVersionSelectionComponent implements OnChanges, OnDestroy {
           id: v.id,
           text: v.text
         }));
+
+        // Selects the latest version so its details load right away
+        if (this.autoSelectLatest && this.Options.length > 0) {
+          this.OnVersionChange(this.Options[this.Options.length - 1]);
+        }
       },
       error: () => {
         this.Loading = false;

@@ -21,7 +21,7 @@
             <div class="dataset-version-select">
                 <span class="dataset-version-label">Version</span>
                 <app-dataset-version-selection class="dataset-version-dropdown" [datasetUid]="DatasetUid"
-                    (versionChange)="OnVersionChange($event)">
+                    [autoSelectLatest]="true" (versionChange)="OnVersionChange($event)">
                 </app-dataset-version-selection>
             </div>
         </div>

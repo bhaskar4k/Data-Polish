@@ -1177,6 +1177,49 @@ export class DatasetBusiness {
     }
 
 
+    /* Restores a dataset from the recycle bin and cancels its scheduled deletion.
+    Returns an error message, or null on success. */
+    static async Restore(UserId: number, DatasetUid: string): Promise<string | null> {
+        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Inactive);
+        if (typeof datasetIdOrError === "string") {
+            return datasetIdOrError;
+        }
+
+        const pool = await ConnectionPool;
+
+        const connection = await pool.getConnection();
+        try {
+            await connection.beginTransaction();
+
+            await connection.execute(
+                `UPDATE T_DATASET SET is_active = ?, modified_on = NOW(3) WHERE id = ?`,
+                [TrueFalse.True, datasetIdOrError]
+            );
+
+            // Cancels the scheduled deletion
+            await connection.execute(
+                `DELETE FROM T_DELETED_DATASET WHERE dataset_id = ?`,
+                [datasetIdOrError]
+            );
+
+            await this.InsertIntoDatasetHistory(
+                connection,
+                datasetIdOrError,
+                DatasetActionType.DATASET_RESTORATION,
+                "Restored deleted dataset from recycle bin."
+            );
+
+            await connection.commit();
+            return null;
+        } catch (error) {
+            try { await connection.rollback(); } catch { /* ignore */ }
+            throw error;
+        } finally {
+            connection.release();
+        }
+    }
+
+
     /* Soft deletes a dataset version and every version that supersedes it, directly or through other versions,
     in one transaction. Files are kept.
     Returns an error message, or null on success. */
@@ -1249,49 +1292,6 @@ export class DatasetBusiness {
                 datasetId,
                 DatasetActionType.DATASET_VERSION_DELETION,
                 `Deleted ${versionLabels.join(", ")}.`
-            );
-
-            await connection.commit();
-            return null;
-        } catch (error) {
-            try { await connection.rollback(); } catch { /* ignore */ }
-            throw error;
-        } finally {
-            connection.release();
-        }
-    }
-
-
-    /* Restores a dataset from the recycle bin and cancels its scheduled deletion.
-    Returns an error message, or null on success. */
-    static async Restore(UserId: number, DatasetUid: string): Promise<string | null> {
-        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Inactive);
-        if (typeof datasetIdOrError === "string") {
-            return datasetIdOrError;
-        }
-
-        const pool = await ConnectionPool;
-
-        const connection = await pool.getConnection();
-        try {
-            await connection.beginTransaction();
-
-            await connection.execute(
-                `UPDATE T_DATASET SET is_active = ?, modified_on = NOW(3) WHERE id = ?`,
-                [TrueFalse.True, datasetIdOrError]
-            );
-
-            // Cancels the scheduled deletion
-            await connection.execute(
-                `DELETE FROM T_DELETED_DATASET WHERE dataset_id = ?`,
-                [datasetIdOrError]
-            );
-
-            await this.InsertIntoDatasetHistory(
-                connection,
-                datasetIdOrError,
-                DatasetActionType.DATASET_RESTORATION,
-                "Restored deleted dataset from recycle bin."
             );
 
             await connection.commit();

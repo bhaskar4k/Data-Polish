@@ -11,7 +11,7 @@ import { DatasetService } from '../../../services/dataset.service';
 import { DownloadService } from '../../../services/download.service';
 import { DatasetColumnItem, DatasetDetailItem } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
-import { DATASET_PROCESSING_STATUS_LABEL } from '../../../enums/dataset-processing-status.enum';
+import { DATASET_PROCESSING_STATUS_LABEL, DatasetProcessingStatus } from '../../../enums/dataset-processing-status.enum';
 import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
 import { FormatBytes, GetFileIconByExtension } from '../../../common/FileUtil';
 import { FormatDuration } from '../../../common/CommonUtil';
@@ -19,6 +19,7 @@ import { CustomAlertComponent } from '../../../page-components-shared/custom-ale
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
 import { EditColumnNameComponent, EditColumnNameDialogData, EditColumnNameDialogResult } from '../edit-column-name/edit-column-name.component';
+import { EditDatasetNameComponent, EditDatasetNameDialogData, EditDatasetNameDialogResult } from '../edit-dataset-name/edit-dataset-name.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Dropdown } from '../../../models/common.model';
@@ -51,6 +52,8 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   RenamingColumnIds = new Set<number>();
   DeletingColumnIds = new Set<number>();
   Downloading = false;
+  Processing = false;
+  Renaming = false;
   DatasetUid: string | null = null;
   SelectedVersion: Dropdown | null = null;
 
@@ -231,6 +234,92 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       this.Downloading = false;
       this.MatProgressBar = false;
     })).subscribe();
+  }
+
+  // A version can be queued for processing while the dataset is active and it isn't processed or is failed
+  CanProcess(dataset: DatasetDetailItem): boolean {
+    return dataset.isActive && (dataset.processingStatus === DatasetProcessingStatus.NOT_INITIATED
+      || dataset.processingStatus === DatasetProcessingStatus.FAILED);
+  }
+
+  // Queues the dataset for processing, then reloads the page
+  OnProcess(dataset: DatasetDetailItem): void {
+    if (this.Processing) {
+      return;
+    }
+
+    this.Processing = true;
+    this.MatProgressBar = true;
+
+    this.datasetService.Process(dataset.datasetUid).subscribe({
+      next: response => {
+        this.Processing = false;
+        this.MatProgressBar = false;
+        this.Load(dataset.datasetUid);
+
+        this.dialog.open(CustomAlertComponent, {
+          data: {
+            text: response.message,
+            type: response.success ? ResponseTypeColor.SUCCESS : ResponseTypeColor.ERROR
+          }
+        });
+      },
+      error: () => {
+        this.Processing = false;
+        this.MatProgressBar = false;
+
+        this.dialog.open(CustomAlertComponent, {
+          data: { text: 'Failed to queue dataset for processing.', type: ResponseTypeColor.ERROR }
+        });
+      }
+    });
+  }
+
+  // Asks for a new dataset name, saves it, then reloads the page
+  OnEdit(dataset: DatasetDetailItem): void {
+    if (this.Renaming) {
+      return;
+    }
+
+    const dialogRef = this.dialog.open<EditDatasetNameComponent, EditDatasetNameDialogData, EditDatasetNameDialogResult>(
+      EditDatasetNameComponent,
+      {
+        data: { datasetUid: dataset.datasetUid, fileName: dataset.fileName, extension: dataset.extension },
+        autoFocus: 'first-tabbable'
+      }
+    );
+
+    dialogRef.afterClosed().subscribe((result) => {
+      if (!result || !result.newName || result.newName === dataset.fileName) {
+        return;
+      }
+
+      this.Renaming = true;
+      this.MatProgressBar = true;
+
+      this.datasetService.UpdateName(dataset.datasetUid, result.newName).subscribe({
+        next: response => {
+          this.Renaming = false;
+          this.MatProgressBar = false;
+          this.Load(dataset.datasetUid);
+
+          this.dialog.open(CustomAlertComponent, {
+            data: {
+              text: response.message,
+              type: response.success ? ResponseTypeColor.SUCCESS : ResponseTypeColor.ERROR
+            }
+          });
+        },
+        error: () => {
+          this.Renaming = false;
+          this.MatProgressBar = false;
+
+          this.dialog.open(CustomAlertComponent, {
+            data: { text: 'Failed to rename dataset.', type: ResponseTypeColor.ERROR }
+          });
+        }
+      });
+    });
   }
 
   OnDeleteColumn(column: DatasetColumnItem): void {

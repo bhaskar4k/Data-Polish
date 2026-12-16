@@ -35,6 +35,12 @@
                     <i class="bi bi-arrow-clockwise"></i>
                 </button>
 
+                <button type="button" class="app-icon-button text-warning" matTooltip="Process dataset"
+                    matTooltipPosition="above" aria-label="Process dataset" *ngIf="CanProcess(D)"
+                    [disabled]="Processing || MatProgressBar" (click)="OnProcess(D)">
+                    <i class="bi bi-cpu"></i>
+                </button>
+
                 <button type="button" class="app-icon-button text-primary" matTooltip="Preview top N rows"
                     matTooltipPosition="above" aria-label="Preview dataset" *ngIf="CanPreview(D)"
                     [disabled]="MatProgressBar" (click)="OnPreview(D)">
@@ -45,6 +51,12 @@
                     matTooltipPosition="above" aria-label="Download dataset" *ngIf="CanDownload(D)"
                     [disabled]="Downloading || MatProgressBar" (click)="OnDownload(D)">
                     <i class="bi bi-cloud-arrow-down-fill"></i>
+                </button>
+
+                <button type="button" class="app-icon-button text-success" matTooltip="Rename dataset"
+                    matTooltipPosition="above" aria-label="Rename dataset" *ngIf="D.isActive"
+                    [disabled]="Renaming || MatProgressBar" (click)="OnEdit(D)">
+                    <i class="bi bi-pencil-square"></i>
                 </button>
                 }
 

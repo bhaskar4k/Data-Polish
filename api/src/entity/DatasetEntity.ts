@@ -71,6 +71,8 @@ export interface DatasetVersionRow extends RowDataPacket {
     is_processed: number;
     processing_status: number;
     processing_completed_on: Date | null;
+    created_by?: number;
+    is_active?: number;
 }
 
 export interface DatasetCountRow extends RowDataPacket {

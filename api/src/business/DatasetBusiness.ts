@@ -431,6 +431,11 @@ export class DatasetBusiness {
             return datasetIdOrError;
         }
 
+        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof versionOrError === "string") {
+            return versionOrError;
+        }
+
         if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
             return "A valid dataset version is required.";
         }
@@ -515,6 +520,11 @@ export class DatasetBusiness {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
+        }
+
+        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof versionOrError === "string") {
+            return versionOrError;
         }
 
         if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
@@ -862,6 +872,11 @@ export class DatasetBusiness {
             return datasetIdOrError;
         }
 
+        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof versionOrError === "string") {
+            return versionOrError;
+        }
+
         if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
             return "A valid dataset version is required.";
         }
@@ -982,6 +997,11 @@ export class DatasetBusiness {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
+        }
+
+        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof versionOrError === "string") {
+            return versionOrError;
         }
 
         if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
@@ -1192,6 +1212,11 @@ export class DatasetBusiness {
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
+        }
+
+        const versionOrError = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, DatasetVersion, UserId, Status.Active);
+        if (typeof versionOrError === "string") {
+            return versionOrError;
         }
 
         if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {

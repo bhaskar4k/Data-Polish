@@ -4,6 +4,7 @@ import { RedisCaching } from "../caching/RedisCaching";
 import { UserData } from "../entity/AuthenticationEntity";
 import { MenuItem, MenuRow } from "../entity/CommonEntity";
 import { DatasetOwnerIdRow } from "../entity/DatasetHistoryEntity";
+import { DatasetVersionRow } from "../entity/DatasetEntity";
 import { MenuAccessType, Status } from "../enum/CommonEnum";
 import { Logger } from "../log/Logger";
 import { GetMenuCacheKey } from "../util/CacheKeyUtil";
@@ -117,5 +118,45 @@ export class CommonBusiness {
         }
 
         return Number(dataset.id);
+    }
+
+
+    /* Checks that the dataset version exists, belongs to the user and has the expected active state.
+    Returns the version row, or an error message for the caller to send back. */
+    static async ResolveDatasetVersionOwnership(DatasetId: number, DatasetVersion: number, UserId: number, IsActive: Status): Promise<DatasetVersionRow | string> {
+        if (!Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+            return "A valid dataset version is required.";
+        }
+
+        const pool = await ConnectionPool;
+
+        // Reads the version whatever its active state, so a deleted one gets its own message
+        const [versionRows] = await pool.query<DatasetVersionRow[]>(
+            `SELECT id, dataset_id, is_processed, processing_status, processing_completed_on, created_by, is_active
+             FROM T_DATASET_VERSION
+             WHERE dataset_id = ? AND version = ?
+             LIMIT 1`,
+            [DatasetId, DatasetVersion]
+        );
+
+        if (versionRows.length === 0) {
+            return "Dataset version not found.";
+        }
+
+        const version = versionRows[0];
+
+        if (Number(version.created_by) !== Number(UserId)) {
+            return "You do not have access to this dataset version.";
+        }
+
+        if (version.is_active !== IsActive && IsActive === Status.Active) {
+            return "Dataset version is deleted.";
+        }
+
+        if (version.is_active !== IsActive && IsActive === Status.Inactive) {
+            return "Dataset version is currently active.";
+        }
+
+        return version;
     }
 }

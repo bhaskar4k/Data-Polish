@@ -71,6 +71,8 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     if (value) this.ColumnDataSource.sort = value;
   }
 
+  @ViewChild(DatasetVersionSelectionComponent) VersionSelection?: DatasetVersionSelectionComponent;
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
@@ -356,8 +358,9 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
           this.DeletingColumnIds.delete(column.id);
           this.MatProgressBar = false;
 
+          // Re-pulls the version list so the new version shows up and gets selected
           if (response.success) {
-            this.Load(datasetUid);
+            this.VersionSelection?.Reload();
           }
 
           this.dialog.open(CustomAlertComponent, {
@@ -407,8 +410,9 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
           this.RenamingColumnIds.delete(column.id);
           this.MatProgressBar = false;
 
+          // Re-pulls the version list so the new version shows up and gets selected
           if (response.success) {
-            this.Load(datasetUid);
+            this.VersionSelection?.Reload();
           }
 
           this.dialog.open(CustomAlertComponent, {

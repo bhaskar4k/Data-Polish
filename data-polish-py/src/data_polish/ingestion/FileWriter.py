@@ -57,12 +57,12 @@ def ConvertToParquet(SourcePath: str, TargetPath: str) -> BaseDto:
 
 
 @expose
-def DeleteColumnFromParquet(FilePath: str, ColumnName: str) -> BaseDto:
-    """Drops ColumnName from the parquet at FilePath and rewrites it in place.
+def DeleteColumnFromParquet(FilePath: str, ColumnName: str, SaveFilePath: str) -> BaseDto:
+    """Drops ColumnName from the parquet at FilePath and saves the result to SaveFilePath.
 
-    Writes to a sibling .tmp file first and then atomically replaces the original with
-    os.replace, so a crash mid-write cannot leave the file half-written. The temp file is
-    cleaned up on any failure path.
+    FilePath is left untouched. Writes to a sibling .tmp file first and then atomically moves
+    it to SaveFilePath with os.replace, so a crash mid-write cannot leave a half-written file.
+    The temp file is cleaned up on any failure path.
     """
     if not os.path.isfile(FilePath):
         return ErrorDto(False, "File not found.", HttpStatusCode.NOT_FOUND)
@@ -70,10 +70,13 @@ def DeleteColumnFromParquet(FilePath: str, ColumnName: str) -> BaseDto:
     if GetExtension(FilePath) != ".parquet":
         return ErrorDto(False, "Only .parquet files are supported for column removal.", HttpStatusCode.BAD_REQUEST)
 
+    if not SaveFilePath or GetExtension(SaveFilePath) != ".parquet":
+        return ErrorDto(False, "Save file must end with '.parquet'.", HttpStatusCode.BAD_REQUEST)
+
     if not ColumnName or not ColumnName.strip():
         return ErrorDto(False, "Column name is required.", HttpStatusCode.BAD_REQUEST)
 
-    TempPath = FilePath + ".tmp"
+    TempPath = SaveFilePath + ".tmp"
 
     try:
         Lazy = ReadFileAsPolarsLazyFrame(FilePath)
@@ -95,7 +98,7 @@ def DeleteColumnFromParquet(FilePath: str, ColumnName: str) -> BaseDto:
             )
 
         SaveLazyFrameAsParquet(Lazy.drop(ColumnName), TempPath)
-        os.replace(TempPath, FilePath)
+        os.replace(TempPath, SaveFilePath)
         
     except Exception as error:
         if os.path.exists(TempPath):
@@ -111,25 +114,28 @@ def DeleteColumnFromParquet(FilePath: str, ColumnName: str) -> BaseDto:
         )
 
     return SuccessDto(
-        {"filePath": FilePath, "columnName": ColumnName},
+        {"filePath": SaveFilePath, "columnName": ColumnName},
         "Column removed from file.",
         HttpStatusCode.OK,
     )
 
 
 @expose
-def RenameColumnInParquet(FilePath: str, OldName: str, NewName: str) -> BaseDto:
-    """Renames a column in the parquet at FilePath and rewrites it in place.
+def RenameColumnInParquet(FilePath: str, OldName: str, NewName: str, SaveFilePath: str) -> BaseDto:
+    """Renames a column in the parquet at FilePath and saves the result to SaveFilePath.
 
-    Writes to a sibling .tmp file first and then atomically replaces the original with
-    os.replace, so a crash mid-write cannot leave the file half-written. The temp file is
-    cleaned up on any failure path.
+    FilePath is left untouched. Writes to a sibling .tmp file first and then atomically moves
+    it to SaveFilePath with os.replace, so a crash mid-write cannot leave a half-written file.
+    The temp file is cleaned up on any failure path.
     """
     if not os.path.isfile(FilePath):
         return ErrorDto(False, "File not found.", HttpStatusCode.NOT_FOUND)
 
     if GetExtension(FilePath) != ".parquet":
         return ErrorDto(False, "Only .parquet files are supported for column rename.", HttpStatusCode.BAD_REQUEST)
+
+    if not SaveFilePath or GetExtension(SaveFilePath) != ".parquet":
+        return ErrorDto(False, "Save file must end with '.parquet'.", HttpStatusCode.BAD_REQUEST)
 
     if not OldName or not OldName.strip():
         return ErrorDto(False, "Current column name is required.", HttpStatusCode.BAD_REQUEST)
@@ -138,13 +144,9 @@ def RenameColumnInParquet(FilePath: str, OldName: str, NewName: str) -> BaseDto:
         return ErrorDto(False, "New column name is required.", HttpStatusCode.BAD_REQUEST)
 
     if OldName == NewName:
-        return SuccessDto(
-            {"filePath": FilePath, "oldName": OldName, "newName": NewName},
-            "No change — the new name matches the current name.",
-            HttpStatusCode.OK,
-        )
+        return ErrorDto(False, "The new name matches the current name.", HttpStatusCode.BAD_REQUEST)
 
-    TempPath = FilePath + ".tmp"
+    TempPath = SaveFilePath + ".tmp"
 
     try:
         Lazy = ReadFileAsPolarsLazyFrame(FilePath)
@@ -165,7 +167,7 @@ def RenameColumnInParquet(FilePath: str, OldName: str, NewName: str) -> BaseDto:
             )
 
         SaveLazyFrameAsParquet(Lazy.rename({OldName: NewName}), TempPath)
-        os.replace(TempPath, FilePath)
+        os.replace(TempPath, SaveFilePath)
 
     except Exception as error:
         if os.path.exists(TempPath):
@@ -181,7 +183,7 @@ def RenameColumnInParquet(FilePath: str, OldName: str, NewName: str) -> BaseDto:
         )
 
     return SuccessDto(
-        {"filePath": FilePath, "oldName": OldName, "newName": NewName},
+        {"filePath": SaveFilePath, "oldName": OldName, "newName": NewName},
         "Column renamed in file.",
         HttpStatusCode.OK,
     )

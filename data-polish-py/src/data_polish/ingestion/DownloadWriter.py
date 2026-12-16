@@ -75,30 +75,29 @@ def GenerateDownloadableIngestedDatasetFile(
     """Produces the files the HTTP layer will stream for a dataset download.
 
     DownloadedFileType uses the shared enum: Excel = 1, CSV = 2, Parquet = 3.
-    Returns the list of file names (just the leafs, not the full path) created inside
-    DestinationFolderpath, plus the format label — so the Node side knows whether to
-    serve a single file or zip the folder.
+    Returns True as data once the file(s) are written inside DestinationFolderpath;
+    the Node side lists that folder to decide whether to serve one file or a zip.
     """
     if not os.path.isfile(IngestDatasetFilepath):
-        return ErrorDto(None, "Source dataset file not found.", HttpStatusCode.NOT_FOUND)
+        return ErrorDto(False, "Source dataset file not found.", HttpStatusCode.NOT_FOUND)
 
     if not IsSupported(IngestDatasetFilepath):
         return ErrorDto(
-            None,
+            False,
             f"Unsupported source file type '{GetExtension(IngestDatasetFilepath)}'. Supported: {', '.join(SupportedExtensions)}",
             HttpStatusCode.BAD_REQUEST,
         )
 
     if not DestinationFolderpath or not DestinationFolderpath.strip():
-        return ErrorDto(None, "Destination folder path is required.", HttpStatusCode.BAD_REQUEST)
+        return ErrorDto(False, "Destination folder path is required.", HttpStatusCode.BAD_REQUEST)
 
     if not GeneratedFileName or not GeneratedFileName.strip():
-        return ErrorDto(None, "Generated file name is required.", HttpStatusCode.BAD_REQUEST)
+        return ErrorDto(False, "Generated file name is required.", HttpStatusCode.BAD_REQUEST)
 
     # Guard against path separators sneaking in through the generated name so the file never
     # escapes DestinationFolderpath.
     if any(Char in GeneratedFileName for Char in ("/", "\\", "..")):
-        return ErrorDto(None, "Generated file name contains invalid characters.", HttpStatusCode.BAD_REQUEST)
+        return ErrorDto(False, "Generated file name contains invalid characters.", HttpStatusCode.BAD_REQUEST)
 
     try:
         _ResetFolder(DestinationFolderpath)
@@ -108,29 +107,26 @@ def GenerateDownloadableIngestedDatasetFile(
             FileName = f"{GeneratedFileName}.csv"
             # sink_csv streams one row group at a time, which keeps memory flat for very large datasets.
             Lazy.sink_csv(os.path.join(DestinationFolderpath, FileName))
-            Payload = {"files": [FileName], "format": "csv"}
 
         elif DownloadedFileType == FileTypeParquet:
             FileName = f"{GeneratedFileName}.parquet"
             Lazy.sink_parquet(os.path.join(DestinationFolderpath, FileName))
-            Payload = {"files": [FileName], "format": "parquet"}
 
         elif DownloadedFileType == FileTypeExcel:
-            FileNames = _WriteExcelChunks(Lazy, DestinationFolderpath, GeneratedFileName)
-            Payload = {"files": FileNames, "format": "excel"}
+            _WriteExcelChunks(Lazy, DestinationFolderpath, GeneratedFileName)
 
         else:
             return ErrorDto(
-                None,
+                False,
                 f"Unknown DownloadedFileType '{DownloadedFileType}'. Expected 1 (Excel), 2 (CSV) or 3 (Parquet).",
                 HttpStatusCode.BAD_REQUEST,
             )
 
     except Exception as error:  # noqa: BLE001 - propagate as a response, never as a crash
         return ErrorDto(
-            None,
+            False,
             f"Could not generate the download file: {error}",
             HttpStatusCode.UNPROCESSABLE_ENTITY,
         )
 
-    return SuccessDto(Payload, "Download file(s) generated.", HttpStatusCode.OK)
+    return SuccessDto(True, "Download file(s) generated.", HttpStatusCode.OK)

@@ -227,6 +227,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
       {
         data: {
           datasetUid: this.SelectedDataset.datasetUid,
+          datasetVersion: 1,
           fileName: this.SelectedDataset.fileName,
           extension: this.SelectedDataset.extension
         },
@@ -291,7 +292,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     this.IsColumnListPulledFromDb = false;
     this.columnSubscription?.unsubscribe();
 
-    this.columnSubscription = this.datasetService.GetDetails(datasetUid).subscribe({
+    this.columnSubscription = this.datasetService.GetDetails(datasetUid, 1).subscribe({
       next: response => {
         this.MatProgressBar = false;
 

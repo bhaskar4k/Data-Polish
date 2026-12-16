@@ -1,4 +1,9 @@
 import path from "path";
+import { Dropdown } from "../entity/CommonEntity";
+import { TrueFalse } from "../enum/CommonEnum";
+import { StatusLabels } from "../enum/FileUploadStatus";
+import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
+import { DatasetProcessingPayload } from "../entity/ProcessingEntity";
 
 
 const RAW_UPLOAD_PATH = process.env.RAW_UPLOAD_PATH;
@@ -16,6 +21,7 @@ if (!DOWNLOAD_TEMP_PATH) {
 }
 
 const UploadedFileName = process.env.UPLOAD_FILE_NAME || "UploadedFile";
+const DatasetProcessingQueue = process.env.RABBITMQ_DATASET_PROCESSING_QUEUE_NAME || "DATASET_PROCESSING";
 
 
 /* Returns the allowed upload extensions from .env, lower-case and starting with a dot. */
@@ -46,6 +52,30 @@ export function BuildIngestFilePath(DatasetUid: string): string {
 }
 
 
+/* Returns the path of a dataset version's processed parquet file. */
+export function BuildIngestVersionedFilePath(DatasetUid: string, DatasetVersion: number): string {
+    return path.join(path.resolve(INGEST_UPLOAD_PATH!), DatasetUid, `V_${DatasetVersion.toString()}.parquet`);
+}
+
+
+/* Returns the version label for a dataset version, e.g. "V-1". */
+export function GenerateDatasetVersionLabel(DatasetVersion: number): string {
+    return "Version - " + DatasetVersion.toString();
+}
+
+
+/* Returns one dropdown item per given version: id is the version number, text its label. */
+export function GenerateDatasetVersionList(DatasetVersions: number[]): Dropdown[] {
+    const VersionArray: Dropdown[] = [];
+
+    for (const Version of DatasetVersions) {
+        VersionArray.push({ id: Version, text: GenerateDatasetVersionLabel(Version) });
+    }
+
+    return VersionArray;
+}
+
+
 /* Returns the temp folder for a user's generated download files of a dataset. */
 export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: string): string {
     return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "IngestedDataset");
@@ -56,4 +86,48 @@ export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: strin
 export function SanitizeDownloadBaseName(RawName: string): string {
     const Cleaned = (RawName ?? "").trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
     return Cleaned.length > 0 ? Cleaned : "dataset";
+}
+
+/* Builds the WHERE clause for a user's dataset list.
+Always filters by owner and active state; Search also matches name, extension and status. */
+export function BuildWhere(UserId: number, Search: string, IsActive: TrueFalse = TrueFalse.True): { where: string; params: any[] } {
+    const clauses: string[] = ["T_DATASET.created_by = ?", "T_DATASET.is_active = ?"];
+    const params: any[] = [UserId, IsActive];
+
+    if (!Search) {
+        return { where: `WHERE ${clauses.join(" AND ")}`, params };
+    }
+
+    // Escapes LIKE wildcards in the search term
+    const term = Search.toLowerCase();
+    const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+
+    const searchClauses = ["T_DATASET.filename LIKE ?", "T_DATASET.extension LIKE ?", "CONCAT(T_DATASET.filename, T_DATASET.extension) LIKE ?"];
+    const searchParams: any[] = [like, like, like];
+
+    // Matches status labels that contain the search term
+    const matchedStatuses = Object.entries(StatusLabels)
+        .filter(([label]) => label.includes(term))
+        .map(([, status]) => status);
+
+    if (matchedStatuses.length > 0) {
+        searchClauses.push(`T_DATASET.status IN (${matchedStatuses.map(() => "?").join(", ")})`);
+        searchParams.push(...matchedStatuses);
+    }
+
+    clauses.push(`(${searchClauses.join(" OR ")})`);
+    params.push(...searchParams);
+
+    return { where: `WHERE ${clauses.join(" AND ")}`, params };
+}
+
+/* Sends a message to the dataset processing queue; the job picks the work by its actionType. */
+export async function SendToDatasetProcessingQueue(Payload: DatasetProcessingPayload): Promise<void> {
+    const channel = GetRabbitMqChannel();
+    await channel.assertQueue(DatasetProcessingQueue, { durable: true });
+    channel.sendToQueue(
+        DatasetProcessingQueue,
+        Buffer.from(JSON.stringify(Payload)),
+        { persistent: true, contentType: "application/json" }
+    );
 }

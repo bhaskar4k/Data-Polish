@@ -26,15 +26,14 @@ export const Endpoints = {
         GetAllActive: "Dataset/GetAllActive",
         GetDeleted: "Dataset/GetDeleted",
         GetDetails: "Dataset/GetDetails",
+        GetDatasetVersionDropdownList: "Dataset/GetDatasetVersionDropdownList",
         Preview: "Dataset/Preview",
-        PrepareDownloadIngestedDataset: "Dataset/PrepareDownloadIngestedDataset",
-        DownloadIngestedDataset: "Dataset/DownloadIngestedDataset",
-        DownloadRawDataset: "Dataset/DownloadRawDataset",
         Process: "Dataset/Process",
         UpdateName: "Dataset/UpdateName",
         UpdateColumnName: "Dataset/UpdateColumnName",
         DeleteColumn: "Dataset/DeleteColumn",
         Delete: "Dataset/Delete",
+        DeleteVersion: "Dataset/DeleteVersion",
         Restore: "Dataset/Restore",
     },
     Upload: {
@@ -57,7 +56,10 @@ export const Endpoints = {
         ChangePassword: "UserProfile/ChangePassword",
     },
     Download: {
-        SingleFile: "file/download/single-file"
+        SingleFile: "file/download/single-file",
+        UnprocessedDataset: "Download/UnprocessedDataset",
+        PrepareDownloadIngestedDataset: "Download/PrepareDownloadIngestedDataset",
+        ProcessedDataset: "Download/ProcessedDataset",
     },
     Folder: {
         ValidateFolderAccess: "file/folder/validate-folder-access",

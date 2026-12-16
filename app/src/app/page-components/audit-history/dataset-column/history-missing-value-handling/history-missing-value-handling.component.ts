@@ -135,6 +135,7 @@ export class HistoryMissingValueHandlingComponent implements OnInit, OnDestroy {
       {
         data: {
           datasetUid: this.SelectedDataset.datasetUid,
+          datasetVersion: 1,
           fileName: this.SelectedDataset.fileName,
           extension: this.SelectedDataset.extension
         },

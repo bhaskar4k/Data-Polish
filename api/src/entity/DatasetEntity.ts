@@ -1,12 +1,13 @@
 import { RowDataPacket } from "mysql2";
 
 export interface DatasetRow extends RowDataPacket {
+    id: number;
     dataset_uid: string;
     filename: string;
     extension: string;
-    filesize: string | number;
     status: number;
     created_on: Date;
+    uploading_time: string | number | null;
     is_processed: number;
     processing_status: number;
     processing_completed_on: Date | null;
@@ -19,15 +20,42 @@ export interface DatasetItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
     status: number;
     uploadedOn: Date;
+    uploadingTime: number | null;
     isProcessed: boolean;
     processingStatus: number;
     processingCompletedOn: Date | null;
     modifiedOn: Date | null;
     isActive: boolean;
     autoDeletionTime: number | null;
+    versions: DatasetVersionDetail[];
+}
+
+export interface DatasetVersionDetailRow extends RowDataPacket {
+    dataset_id: number;
+    version: number;
+    previous_version: number | null;
+    row_count: string | number | null;
+    filesize: string | number | null;
+    is_processed: number;
+    processing_status: number;
+    processing_initiated_on: Date | null;
+    processing_completed_on: Date | null;
+    processing_time: string | number | null;
+}
+
+export interface DatasetVersionDetail {
+    version: number;
+    versionLabel: string;
+    previousVersion: string | null;
+    rowCount: number | null;
+    fileSize: number | null;
+    isProcessed: boolean;
+    processingStatus: number;
+    processingInitiatedOn: Date | null;
+    processingCompletedOn: Date | null;
+    processingTime: number | null;
 }
 
 export interface DatasetPage {
@@ -35,6 +63,16 @@ export interface DatasetPage {
     total: number;
     page: number;
     pageSize: number;
+}
+
+export interface DatasetVersionRow extends RowDataPacket {
+    id: number;
+    dataset_id: number;
+    is_processed: number;
+    processing_status: number;
+    processing_completed_on: Date | null;
+    created_by?: number;
+    is_active?: number;
 }
 
 export interface DatasetCountRow extends RowDataPacket {
@@ -77,10 +115,11 @@ export interface DatasetNameRow extends RowDataPacket {
 
 export interface DatasetDetailRow extends RowDataPacket {
     id: number;
+    dataset_version_id: number;
     dataset_uid: string;
     filename: string;
     extension: string;
-    filesize: string | number;
+    filesize: string | number | null;
     status: number;
     initiated_on: Date;
     upload_completed_on: Date | null;
@@ -122,7 +161,7 @@ export interface DatasetDetailItem {
     datasetUid: string;
     fileName: string;
     extension: string;
-    fileSize: number;
+    fileSize: number | null;
     status: number;
     uploadInitiatedOn: Date;
     uploadCompletedOn: Date | null;
@@ -136,7 +175,6 @@ export interface DatasetDetailItem {
     processingTime: number | null;
     modifiedOn: Date | null;
     isActive: boolean;
-    createdBy: number;
 }
 
 export interface DatasetDetailResult {
@@ -168,12 +206,10 @@ export interface DatasetPreviewResult {
 
 // What the download endpoint will send (one CSV/Parquet file or a zip of Excel files) and its name
 export interface DatasetDownloadPlan {
-    datasetUid: string;
-    downloadedFileType: number;
-    format: "excel" | "csv" | "parquet";
-    files: string[];
-    suggestedDownloadName: string;
     isArchive: boolean;
+    filePath?: string;
+    folderPath?: string;
+    fileName: string;
 }
 
 // Path and download name of the original uploaded file

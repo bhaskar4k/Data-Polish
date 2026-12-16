@@ -29,7 +29,21 @@
 
     <div class="app-table-container">
         <div class="app-table-scroll app-scroll-thin">
-            <table mat-table class="app-table" [dataSource]="Datasets">
+            <table mat-table class="app-table" [dataSource]="Datasets" multiTemplateDataRows>
+
+                <ng-container matColumnDef="expand">
+                    <th mat-header-cell *matHeaderCellDef></th>
+                    <td mat-cell *matCellDef="let row" class="expand-cell">
+                        <button type="button" class="app-table-action expand-toggle"
+                            [matTooltip]="ExpandedUid === row.datasetUid ? 'Hide versions' : 'Show versions'"
+                            matTooltipPosition="above"
+                            [attr.aria-label]="ExpandedUid === row.datasetUid ? 'Hide versions' : 'Show versions'"
+                            [attr.aria-expanded]="ExpandedUid === row.datasetUid" (click)="OnToggleVersions(row)">
+                            <i class="bi"
+                                [class]="ExpandedUid === row.datasetUid ? 'bi bi-dash-square-fill' : 'bi bi-plus-square'"></i>
+                        </button>
+                    </td>
+                </ng-container>
 
                 <ng-container matColumnDef="fileName">
                     <th mat-header-cell *matHeaderCellDef>File Name</th>
@@ -47,11 +61,6 @@
                     </td>
                 </ng-container>
 
-                <ng-container matColumnDef="fileSize">
-                    <th mat-header-cell *matHeaderCellDef>File Size</th>
-                    <td mat-cell *matCellDef="let row">{{ ReadableSize(row.fileSize) }}</td>
-                </ng-container>
-
                 <ng-container matColumnDef="status">
                     <th mat-header-cell *matHeaderCellDef>Upload Status</th>
                     <td mat-cell *matCellDef="let row">
@@ -65,15 +74,21 @@
                     <td mat-cell *matCellDef="let row">{{ row.uploadedOn | date: DateFormat }}</td>
                 </ng-container>
 
-                <ng-container matColumnDef="isProcessed">
+                <ng-container matColumnDef="uploadingTime">
+                    <th mat-header-cell *matHeaderCellDef>Uploading Time</th>
+                    <td mat-cell *matCellDef="let row">{{ Duration(row.uploadingTime) }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="datasetIsProcessed">
                     <th mat-header-cell *matHeaderCellDef>Is Processed</th>
                     <td mat-cell *matCellDef="let row">
-                        <span class="app-badge" [class]="row.isProcessed ? 'status-yes' : 'status-no'">{{
-                            row.isProcessed ? 'Yes' : 'No' }}</span>
+                        <i class="bi" [class]="row.isProcessed
+                            ? 'bi bi-check-circle-fill text-success'
+                            : 'bi bi-x-circle-fill text-secondary'"></i>
                     </td>
                 </ng-container>
 
-                <ng-container matColumnDef="processingStatus">
+                <ng-container matColumnDef="datasetProcessingStatus">
                     <th mat-header-cell *matHeaderCellDef>Processing Status</th>
                     <td mat-cell *matCellDef="let row">
                         <span class="app-badge" [class]="GetProcessingStatus(row.processingStatus).color">{{
@@ -81,53 +96,37 @@
                     </td>
                 </ng-container>
 
-                <ng-container matColumnDef="processedOn">
-                    <th mat-header-cell *matHeaderCellDef>Processed On</th>
-                    <td mat-cell *matCellDef="let row">{{ row.processingCompletedOn ? (row.processingCompletedOn | date:
-                        DateFormat) : '-' }}</td>
+                <ng-container matColumnDef="versionCount">
+                    <th mat-header-cell *matHeaderCellDef>Version Count</th>
+                    <td mat-cell *matCellDef="let row">{{ row.versions.length }}</td>
                 </ng-container>
 
-                <ng-container matColumnDef="modifiedOn">
-                    <th mat-header-cell *matHeaderCellDef>Modified On</th>
-                    <td mat-cell *matCellDef="let row">{{ row.modifiedOn ? (row.modifiedOn | date: DateFormat) : '-' }}
-                    </td>
+                <ng-container matColumnDef="storageUsed">
+                    <th mat-header-cell *matHeaderCellDef>Storage Used</th>
+                    <td mat-cell *matCellDef="let row">{{ ReadableSize(StorageUsed(row)) }}</td>
                 </ng-container>
 
                 <ng-container matColumnDef="action">
                     <th mat-header-cell *matHeaderCellDef>Action</th>
                     <td mat-cell *matCellDef="let row">
                         <div class="app-table-actions">
+                            <button type="button" class="app-table-action text-warning" matTooltip="Process dataset"
+                                matTooltipPosition="above" aria-label="Process dataset" *ngIf="CanProcess(row)"
+                                [disabled]="ProcessingUids.has(row.datasetUid) || MatProgressBar"
+                                (click)="OnProcess(row.datasetUid)">
+                                <i class="bi bi-cpu"></i>
+                            </button>
+
                             <button type="button" class="app-table-action text-info"
                                 matTooltip="View dataset details and manage columns" matTooltipPosition="above"
                                 aria-label="View details" (click)="OnInfo(row.datasetUid)">
                                 <i class="bi bi-clipboard-data"></i>
                             </button>
 
-                            <button type="button" class="app-table-action text-primary"
-                                matTooltip="Preview top N rows of dataset" matTooltipPosition="above"
-                                aria-label="Preview dataset" *ngIf="CanPreview(row)" [disabled]="MatProgressBar"
-                                (click)="OnPreview(row)">
-                                <i class="bi bi-eye-fill"></i>
-                            </button>
-
-                            <button type="button" class="app-table-action text-info" matTooltip="Download dataset"
-                                matTooltipPosition="above" aria-label="Download dataset" *ngIf="CanDownload(row)"
-                                [disabled]="DownloadingUids.has(row.datasetUid) || MatProgressBar"
-                                (click)="OnDownload(row)">
-                                <i class="bi bi-cloud-arrow-down-fill"></i>
-                            </button>
-
                             <button type="button" class="app-table-action text-success" matTooltip="Rename dataset"
                                 matTooltipPosition="above" aria-label="Rename dataset"
                                 [disabled]="RenamingUids.has(row.datasetUid) || MatProgressBar" (click)="OnEdit(row)">
                                 <i class="bi bi-pencil-square"></i>
-                            </button>
-
-                            <button type="button" class="app-table-action text-warning" matTooltip="Process dataset"
-                                matTooltipPosition="above" aria-label="Process dataset" *ngIf="CanProcess(row)"
-                                [disabled]="ProcessingUids.has(row.datasetUid) || MatProgressBar"
-                                (click)="OnProcess(row.datasetUid)">
-                                <i class="bi bi-cpu"></i>
                             </button>
 
                             <button type="button" class="app-table-action text-danger" matTooltip="Delete dataset"
@@ -140,8 +139,144 @@
                     </td>
                 </ng-container>
 
+                <ng-container matColumnDef="versionDetail">
+                    <td mat-cell *matCellDef="let row" [attr.colspan]="DisplayedColumns.length"
+                        class="version-detail-cell">
+                        <div class="version-collapse" [class.open]="ExpandedUid === row.datasetUid"
+                            [attr.aria-hidden]="ExpandedUid !== row.datasetUid">
+                            <div class="version-collapse-inner">
+                                <div class="version-detail">
+                                    <div class="version-table-wrap">
+                                        <table mat-table class="app-table version-table" [dataSource]="row.versions">
+
+                                            <ng-container matColumnDef="version">
+                                                <th mat-header-cell *matHeaderCellDef>Version</th>
+                                                <td mat-cell *matCellDef="let v">{{ v.versionLabel }}</td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="previousVersion">
+                                                <th mat-header-cell *matHeaderCellDef>Previous Version</th>
+                                                <td mat-cell *matCellDef="let v">{{ v.previousVersion ?? '-' }}</td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="rowCount">
+                                                <th mat-header-cell *matHeaderCellDef>Row Count</th>
+                                                <td mat-cell *matCellDef="let v">{{ v.rowCount === null ? '-' :
+                                                    (v.rowCount
+                                                    |
+                                                    number) }}
+                                                </td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="fileSize">
+                                                <th mat-header-cell *matHeaderCellDef>File Size</th>
+                                                <td mat-cell *matCellDef="let v">{{ v.fileSize === null ? '-' :
+                                                    ReadableSize(v.fileSize) }}</td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="isProcessed">
+                                                <th mat-header-cell *matHeaderCellDef>Is Processed</th>
+                                                <td mat-cell *matCellDef="let v">
+                                                    <i class="bi" [class]="v.isProcessed
+                                            ? 'bi bi-check-circle-fill text-success'
+                                            : 'bi bi-x-circle-fill text-secondary'"></i>
+                                                </td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="processingStatus">
+                                                <th mat-header-cell *matHeaderCellDef>Processing Status</th>
+                                                <td mat-cell *matCellDef="let v">
+                                                    <span class="app-badge"
+                                                        [class]="GetProcessingStatus(v.processingStatus).color">{{
+                                                        GetProcessingStatus(v.processingStatus).label }}</span>
+                                                </td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="processingInitiatedOn">
+                                                <th mat-header-cell *matHeaderCellDef>Processing Initiated On</th>
+                                                <td mat-cell *matCellDef="let v">{{ v.processingInitiatedOn ?
+                                                    (v.processingInitiatedOn |
+                                                    date: DateFormat) : '-' }}</td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="processingCompletedOn">
+                                                <th mat-header-cell *matHeaderCellDef>Processing Completed On</th>
+                                                <td mat-cell *matCellDef="let v">{{ v.processingCompletedOn ?
+                                                    (v.processingCompletedOn |
+                                                    date: DateFormat) : '-' }}</td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="processingTime">
+                                                <th mat-header-cell *matHeaderCellDef>Processing Time</th>
+                                                <td mat-cell *matCellDef="let v">{{ Duration(v.processingTime) }}</td>
+                                            </ng-container>
+
+                                            <ng-container matColumnDef="versionAction">
+                                                <th mat-header-cell *matHeaderCellDef>Action</th>
+                                                <td mat-cell *matCellDef="let v">
+                                                    <div class="app-table-actions">
+                                                        @if (CanPreviewVersion(row, v)) {
+                                                        <button type="button" class="app-table-action text-primary"
+                                                            [matTooltip]="'Preview top N rows of ' + v.versionLabel"
+                                                            matTooltipPosition="above"
+                                                            [attr.aria-label]="'Preview ' + v.versionLabel"
+                                                            [disabled]="MatProgressBar" (click)="OnPreview(row, v)">
+                                                            <i class="bi bi-eye-fill"></i>
+                                                        </button>
+                                                        }
+
+                                                        @if (CanDownloadVersion(row, v)) {
+                                                        <button type="button" class="app-table-action text-info"
+                                                            [matTooltip]="'Download ' + v.versionLabel"
+                                                            matTooltipPosition="above"
+                                                            [attr.aria-label]="'Download ' + v.versionLabel"
+                                                            [disabled]="DownloadingVersionKeys.has(row.datasetUid + ':' + v.version) || MatProgressBar"
+                                                            (click)="OnDownload(row, v)">
+                                                            <i class="bi bi-cloud-arrow-down-fill"></i>
+                                                        </button>
+                                                        }
+
+                                                        @if (CanDeleteVersion(row, v)) {
+                                                        <button type="button" class="app-table-action text-danger"
+                                                            [matTooltip]="'Delete ' + v.versionLabel"
+                                                            matTooltipPosition="above"
+                                                            [attr.aria-label]="'Delete ' + v.versionLabel"
+                                                            [disabled]="DeletingVersionKeys.has(row.datasetUid + ':' + v.version) || MatProgressBar"
+                                                            (click)="OnDeleteVersion(row, v)">
+                                                            <i class="bi bi-trash3-fill"></i>
+                                                        </button>
+                                                        }
+
+                                                        @if (!CanPreviewVersion(row, v) && !CanDownloadVersion(row, v)
+                                                        && !CanDeleteVersion(row, v)) {
+                                                        -
+                                                        }
+                                                    </div>
+                                                </td>
+                                            </ng-container>
+
+                                            <tr mat-header-row *matHeaderRowDef="VersionColumns"></tr>
+                                            <tr mat-row *matRowDef="let v; columns: VersionColumns"></tr>
+
+                                            <tr class="mat-mdc-no-data-row" *matNoDataRow>
+                                                <td class="mat-mdc-cell" [attr.colspan]="VersionColumns.length">No
+                                                    versions
+                                                    found.
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </ng-container>
+
                 <tr mat-header-row *matHeaderRowDef="DisplayedColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: DisplayedColumns"></tr>
+                <tr mat-row *matRowDef="let row; columns: DisplayedColumns"
+                    [class.expanded-row]="ExpandedUid === row.datasetUid"></tr>
+                <tr mat-row *matRowDef="let row; columns: ['versionDetail']" class="version-detail-row"
+                    [class.version-detail-row-open]="ExpandedUid === row.datasetUid"></tr>
 
                 <tr class="mat-mdc-no-data-row" *matNoDataRow>
                     <td class="mat-mdc-cell" [attr.colspan]="DisplayedColumns.length">

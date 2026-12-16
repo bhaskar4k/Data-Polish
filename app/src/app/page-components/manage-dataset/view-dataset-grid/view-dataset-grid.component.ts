@@ -5,20 +5,18 @@ import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 import { DatasetService } from '../../../services/dataset.service';
-import { DatasetItem } from '../../../models/dataset.model';
+import { DownloadService } from '../../../services/download.service';
+import { DatasetItem, DatasetVersionDetail } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL, FileUploadStatus } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL, DatasetProcessingStatus } from '../../../enums/dataset-processing-status.enum';
-import { GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
+import { FormatBytes, GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
 import { FormatDuration } from '../../../common/CommonUtil';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
 import { EditDatasetNameComponent, EditDatasetNameDialogData, EditDatasetNameDialogResult } from '../edit-dataset-name/edit-dataset-name.component';
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
-import { DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult } from '../../../page-components-shared/download-ingested-dataset/download-ingested-dataset.component';
-import { DatasetDownloadPlan } from '../../../models/dataset.model';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -30,24 +28,42 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 })
 export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   readonly DisplayedColumns = [
+    'expand',
     'fileName',
     'extension',
-    'fileSize',
     'status',
     'uploadedOn',
-    'isProcessed',
-    'processingStatus',
-    'processedOn',
-    'modifiedOn',
+    'uploadingTime',
+    'datasetIsProcessed',
+    'datasetProcessingStatus',
+    'versionCount',
+    'storageUsed',
     'action'
   ];
 
+  readonly VersionColumns = [
+    'version',
+    'previousVersion',
+    'rowCount',
+    'fileSize',
+    'isProcessed',
+    'processingStatus',
+    'processingInitiatedOn',
+    'processingCompletedOn',
+    'processingTime',
+    'versionAction'
+  ];
+
+  // Dataset whose versions table is open; only one can be open at a time
+  ExpandedUid: string | null = null;
+
   ProcessingUids = new Set<string>();
   DeletingUids = new Set<string>();
+  DeletingVersionKeys = new Set<string>();
   RenamingUids = new Set<string>();
-  DownloadingUids = new Set<string>();
+  DownloadingVersionKeys = new Set<string>();
   readonly DateFormat = DateFormat;
-  readonly ReadableSize = GetReadableFileSize;
+  readonly ReadableSize = FormatBytes;
   readonly FileIcon = GetFileIconByExtension;
   readonly Duration = FormatDuration;
   readonly PageSizeOptions = [10, 25, 50, 100];
@@ -66,6 +82,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
 
   constructor(
     private datasetService: DatasetService,
+    private downloadService: DownloadService,
     private dialog: MatDialog,
     private router: Router
   ) { }
@@ -110,6 +127,11 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
       row.processingStatus !== DatasetProcessingStatus.PROCESSING;
   }
 
+  // Opens this dataset's versions and closes any other open one; clicking an open one closes it
+  OnToggleVersions(row: DatasetItem): void {
+    this.ExpandedUid = this.ExpandedUid === row.datasetUid ? null : row.datasetUid;
+  }
+
   OnPageChange(event: PageEvent): void {
     this.PageIndex = event.pageIndex;
     this.PageSize = event.pageSize;
@@ -124,126 +146,53 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     this.router.navigate(['/datasets/view'], { queryParams: { id: datasetUid } });
   }
 
-  CanPreview(row: DatasetItem): boolean {
-    return row.isActive && row.isProcessed;
+  // Sums the file size of every version; null when no version has a size yet
+  StorageUsed(row: DatasetItem): string | null {
+    const sizes = row.versions.filter(v => v.fileSize !== null).map(v => Number(v.fileSize));
+    return sizes.length === 0 ? null : String(sizes.reduce((total, size) => total + size, 0));
   }
 
-  CanDownload(row: DatasetItem): boolean {
-    // Processed datasets can be re-exported in any format from the parquet mirror; unprocessed
-    // ones whose upload is complete can still be downloaded as the raw file the user sent.
-    return row.isActive && row.status === FileUploadStatus.COMPLETED;
+  // A version can be deleted while its dataset is active, has more than one version, and it isn't queued or processing
+  CanDeleteVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
+    return row.isActive && row.versions.length > 1 && version.processingStatus !== DatasetProcessingStatus.IN_QUEUE &&
+      version.processingStatus !== DatasetProcessingStatus.PROCESSING;
   }
 
-  OnDownload(row: DatasetItem): void {
-    if (this.DownloadingUids.has(row.datasetUid)) {
+  // A version can be previewed once it is processed and its dataset is active
+  CanPreviewVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
+    return row.isActive && version.isProcessed;
+  }
+
+  // A processed version can be downloaded; the uploaded version can be downloaded as the raw file before it is processed
+  CanDownloadVersion(row: DatasetItem, version: DatasetVersionDetail): boolean {
+    return row.isActive && row.status === FileUploadStatus.COMPLETED && (version.isProcessed || version.previousVersion === null);
+  }
+
+  // Downloads one version through the shared download service
+  OnDownload(row: DatasetItem, version: DatasetVersionDetail): void {
+    const downloadKey = row.datasetUid + ':' + version.version;
+    if (this.DownloadingVersionKeys.has(downloadKey)) {
       return;
     }
 
-    if (!row.isProcessed) {
-      // No parquet mirror exists yet, so there is nothing to re-encode — just stream the
-      // original uploaded file. Skip the format picker.
-      this.StartRawDatasetDownload(row);
-      return;
-    }
-
-    const dialogRef = this.dialog.open<DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult>(
-      DownloadIngestedDatasetComponent,
-      {
-        data: { datasetUid: row.datasetUid, fileName: row.fileName, extension: row.extension },
-        autoFocus: 'first-tabbable'
+    this.downloadService.DownloadDataset(
+      { datasetUid: row.datasetUid, datasetVersion: version.version, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
+      () => {
+        this.DownloadingVersionKeys.add(downloadKey);
+        this.MatProgressBar = true;
       }
-    );
-
-    dialogRef.afterClosed().subscribe((result) => {
-      if (!result) {
-        return;
-      }
-
-      this.StartIngestedDatasetDownload(row, result.downloadedFileType);
-    });
+    ).pipe(finalize(() => {
+      this.DownloadingVersionKeys.delete(downloadKey);
+      this.MatProgressBar = false;
+    })).subscribe();
   }
 
-  private StartIngestedDatasetDownload(row: DatasetItem, downloadedFileType: number): void {
-    this.DownloadingUids.add(row.datasetUid);
-    this.MatProgressBar = true;
-
-    this.datasetService.PrepareDownloadIngestedDataset(row.datasetUid, downloadedFileType).subscribe({
-      next: response => {
-        if (!response.success) {
-          this.DownloadingUids.delete(row.datasetUid);
-          this.MatProgressBar = false;
-          this.dialog.open(CustomAlertComponent, {
-            data: { text: response.message, type: ResponseTypeColor.ERROR }
-          });
-          return;
-        }
-
-        const plan = response.data as DatasetDownloadPlan;
-        this.StreamBlob(this.datasetService.DownloadIngestedDatasetBlob(row.datasetUid), row.datasetUid, plan.suggestedDownloadName);
-      },
-      error: () => {
-        this.DownloadingUids.delete(row.datasetUid);
-        this.MatProgressBar = false;
-        this.dialog.open(CustomAlertComponent, {
-          data: { text: 'Failed to prepare the download.', type: ResponseTypeColor.ERROR }
-        });
-      }
-    });
-  }
-
-  private StartRawDatasetDownload(row: DatasetItem): void {
-    this.DownloadingUids.add(row.datasetUid);
-    this.MatProgressBar = true;
-    this.StreamBlob(
-      this.datasetService.DownloadRawDatasetBlob(row.datasetUid),
-      row.datasetUid,
-      `${row.fileName}${row.extension}`
-    );
-  }
-
-  private StreamBlob(request$: Observable<HttpResponse<Blob>>, datasetUid: string, suggestedName: string): void {
-    request$.subscribe({
-      next: response => {
-        this.DownloadingUids.delete(datasetUid);
-        this.MatProgressBar = false;
-
-        if (!response.body) {
-          this.dialog.open(CustomAlertComponent, {
-            data: { text: 'Download returned no file.', type: ResponseTypeColor.ERROR }
-          });
-          return;
-        }
-
-        // Prefer the server's Content-Disposition filename when present so the UI shows what
-        // the backend decided (handles the Excel-zip case). Falls back to the suggested name.
-        const header = response.headers.get('Content-Disposition') ?? '';
-        const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(header);
-        const fileName = decodeURIComponent(match?.[1] ?? match?.[2] ?? suggestedName).trim();
-
-        const url = URL.createObjectURL(response.body);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = fileName;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
-      },
-      error: () => {
-        this.DownloadingUids.delete(datasetUid);
-        this.MatProgressBar = false;
-        this.dialog.open(CustomAlertComponent, {
-          data: { text: 'Failed to download the dataset.', type: ResponseTypeColor.ERROR }
-        });
-      }
-    });
-  }
-
-  OnPreview(row: DatasetItem): void {
+  // Opens the preview of one version of the dataset
+  OnPreview(row: DatasetItem, version: DatasetVersionDetail): void {
     this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
       PreviewDatasetComponent,
       {
-        data: { datasetUid: row.datasetUid, fileName: row.fileName, extension: row.extension },
+        data: { datasetUid: row.datasetUid, datasetVersion: version.version, fileName: row.fileName, extension: row.extension },
         autoFocus: 'first-tabbable',
         panelClass: 'preview-dataset-dialog',
         maxWidth: '80vw',
@@ -351,6 +300,61 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     });
   }
 
+  // Asks for confirmation, then deletes the version and every version built from it
+  OnDeleteVersion(row: DatasetItem, version: DatasetVersionDetail): void {
+    const deletingKey = `${row.datasetUid}:${version.version}`;
+
+    if (this.DeletingVersionKeys.has(deletingKey)) {
+      return;
+    }
+
+    const confirmRef = this.dialog.open<CustomDialogComponent, CustomDialogData, boolean>(
+      CustomDialogComponent,
+      {
+        data: {
+          title: 'Delete dataset version',
+          message: `Are you sure you want to delete <strong>${version.versionLabel}</strong> of <strong>${row.fileName}${row.extension}</strong>?<br>Every version built from it will be deleted too.`,
+          confirmLabel: 'Delete',
+          cancelLabel: 'Cancel',
+          iconClass: 'bi bi-trash3-fill',
+          type: ResponseTypeColor.ERROR
+        }
+      }
+    );
+
+    confirmRef.afterClosed().subscribe((approved) => {
+      if (!approved) {
+        return;
+      }
+
+      this.DeletingVersionKeys.add(deletingKey);
+      this.MatProgressBar = true;
+
+      this.datasetService.DeleteVersion(row.datasetUid, version.version).subscribe({
+        next: response => {
+          this.DeletingVersionKeys.delete(deletingKey);
+          this.MatProgressBar = false;
+          this.Load();
+
+          this.dialog.open(CustomAlertComponent, {
+            data: {
+              text: response.message,
+              type: response.success ? ResponseTypeColor.SUCCESS : ResponseTypeColor.ERROR
+            }
+          });
+        },
+        error: () => {
+          this.DeletingVersionKeys.delete(deletingKey);
+          this.MatProgressBar = false;
+
+          this.dialog.open(CustomAlertComponent, {
+            data: { text: 'Failed to delete dataset version.', type: ResponseTypeColor.ERROR }
+          });
+        }
+      });
+    });
+  }
+
   OnProcess(datasetUid: string): void {
     if (this.ProcessingUids.has(datasetUid)) {
       return;
@@ -398,7 +402,11 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
           return;
         }
 
-        this.Datasets = response.data.items;
+        // Reverses each dataset's versions so the oldest version shows first
+        this.Datasets = (response.data.items as DatasetItem[]).map(item => ({
+          ...item,
+          versions: [...(item.versions ?? [])].reverse()
+        }));
         this.Total = response.data.total;
       },
       error: () => {

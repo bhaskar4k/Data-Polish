@@ -11,6 +11,7 @@ import { DatasetItem } from '../../../models/dataset.model';
 import { FILE_UPLOAD_STATUS_LABEL } from '../../../enums/file-upload-status.enum';
 import { DATASET_PROCESSING_STATUS_LABEL } from '../../../enums/dataset-processing-status.enum';
 import { GetFileIconByExtension, GetReadableFileSize } from '../../../common/FileUtil';
+import { FormatDuration } from '../../../common/CommonUtil';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
@@ -25,10 +26,9 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
   readonly DisplayedColumns = [
     'fileName',
     'extension',
-    'fileSize',
     'status',
     'uploadedOn',
-    'isProcessed',
+    'uploadingTime',
     'modifiedOn',
     'autoDeletingOn',
     'action'
@@ -73,6 +73,7 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
   readonly DateFormat = DateFormat;
   readonly ReadableSize = GetReadableFileSize;
   readonly FileIcon = GetFileIconByExtension;
+  readonly Duration = FormatDuration;
   readonly PageSizeOptions = [10, 25, 50, 100];
   readonly SearchDebounceMs = 300;
 

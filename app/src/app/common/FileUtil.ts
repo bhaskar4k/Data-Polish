@@ -1,3 +1,5 @@
+import { UNLIMITED_BYTES } from '../constants/commonConsts';
+import { BYTE_UNIT_DIVISORS, BYTE_UNITS_DESC, ByteUnit } from '../enums/byte-unit.enum';
 import {
     EXTENSION_TYPE_MAP,
     FILE_TYPE_ICON_MAP,
@@ -114,4 +116,44 @@ export function GetReadableFileSize(
     const size = bytes / Math.pow(k, index);
 
     return `${parseFloat(size.toFixed(decimals))} ${units[index]}`;
+}
+
+
+export function FormatBytes(bytes: string | null | undefined): string {
+    if (bytes === null || bytes === undefined || bytes === '') {
+        return '-';
+    }
+
+    let value: bigint;
+    try {
+        value = BigInt(bytes);
+    } catch {
+        return '-';
+    }
+
+    if (value <= 0n) {
+        return `0 ${ByteUnit.BYTE}`;
+    }
+
+    if (value >= UNLIMITED_BYTES) {
+        return 'Unlimited';
+    }
+
+    for (const unit of BYTE_UNITS_DESC) {
+        const divisor = BYTE_UNIT_DIVISORS[unit];
+        if (value >= divisor) {
+            if (unit === ByteUnit.BYTE) {
+                return `${value.toString()} ${ByteUnit.BYTE}${value === 1n ? '' : 's'}`;
+            }
+            // Convert via toString to keep the integer part exact, then divide with Number
+            // for the fractional tail. Any value small enough to fall into this branch is
+            // well under Number.MAX_SAFE_INTEGER.
+            const whole = Number(value / divisor);
+            const remainder = Number(value % divisor) / Number(divisor);
+            const amount = (whole + remainder).toFixed(6);
+            return `${parseFloat(amount)} ${unit}`;
+        }
+    }
+
+    return `${value.toString()} ${ByteUnit.BYTE}`;
 }

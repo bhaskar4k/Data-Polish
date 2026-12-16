@@ -39,6 +39,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     'datasetIsProcessed',
     'datasetProcessingStatus',
     'versionCount',
+    'storageUsed',
     'action'
   ];
 
@@ -144,6 +145,12 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
 
   OnInfo(datasetUid: string): void {
     this.router.navigate(['/datasets/view'], { queryParams: { id: datasetUid } });
+  }
+
+  // Sums the file size of every version; null when no version has a size yet
+  StorageUsed(row: DatasetItem): string | null {
+    const sizes = row.versions.filter(v => v.fileSize !== null).map(v => Number(v.fileSize));
+    return sizes.length === 0 ? null : String(sizes.reduce((total, size) => total + size, 0));
   }
 
   // A version can be deleted while its dataset is active, has more than one version, and it isn't queued or processing

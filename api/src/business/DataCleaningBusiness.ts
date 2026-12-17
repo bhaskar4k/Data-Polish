@@ -9,7 +9,7 @@ import {
     StrategyByIdRow
 } from "../entity/DataCleaningEntity";
 import { DataType, NUMERIC_TYPES, ORDERED_TYPES, ANY_SCALAR_TYPES } from "../enum/DataType";
-import { MissingValueReplacementStrategy } from "../enum/MissingValueReplacementStrategyEnum";
+import { MissingValueReplacementStrategy } from "../enum/DropdownEnum";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";

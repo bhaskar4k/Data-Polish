@@ -1,15 +1,14 @@
 import { ConnectionPool } from "../data-access-layer/database";
 import {
     MissingValueReplacementStrategyItem,
-    MissingValueReplacementStrategyRow,
     HandleMissingValueRequest,
     MissingValueHandlingQueuePayload,
     DatasetUidRow,
-    ColumnByIdRow,
-    StrategyByIdRow
+    ColumnByIdRow
 } from "../entity/DataCleaningEntity";
+import { DropdownRow } from "../entity/CommonEntity";
 import { DataType, NUMERIC_TYPES, ORDERED_TYPES, ANY_SCALAR_TYPES } from "../enum/DataType";
-import { MissingValueReplacementStrategy } from "../enum/DropdownEnum";
+import { DropdownTypeMaster, MissingValueReplacementStrategy } from "../enum/DropdownEnum";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
@@ -30,30 +29,18 @@ const ALLOWED_DATATYPES_BY_STRATEGY: Record<MissingValueReplacementStrategy, Dat
 };
 
 export class DataCleaningBusiness {
-    /* Returns the active missing-value replacement strategies,
+    /* Returns the active missing-value replacement strategies from T_DROPDOWN,
     each with the column data types it can be applied to. */
     static async DoGetMissingValueReplacementStrategies(): Promise<MissingValueReplacementStrategyItem[]> {
-        const pool = await ConnectionPool;
+        const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.MissingValueReplacement);
 
-        const [rows] = await pool.query<MissingValueReplacementStrategyRow[]>(`
-            SELECT id,
-                   replacement_strategy_name,
-                   replacment_strategy_enum,
-                   replacment_strategy_description,
-                   is_active
-            FROM t_missing_value_replacement_strategy_master
-            WHERE is_active = 1
-            ORDER BY id ASC
-        `);
-
-        return rows.map(row => {
-            const key = row.replacment_strategy_enum as MissingValueReplacementStrategy;
+        // Maps each dropdown value to a strategy item; the dropdown id is the strategy enum
+        return strategies.map(strategy => {
+            const key = String(strategy.id) as MissingValueReplacementStrategy;
             return {
-                id: row.id,
-                replacementStrategyName: row.replacement_strategy_name,
-                replacmentStrategyEnum: row.replacment_strategy_enum,
-                replacmentStrategyDescription: row.replacment_strategy_description,
-                isActive: row.is_active,
+                replacementStrategyName: strategy.text,
+                replacmentStrategyEnum: key,
+                replacmentStrategyDescription: strategy.hoverText ?? "",
                 allowedDatatypeToBePerformedOn: ALLOWED_DATATYPES_BY_STRATEGY[key] ?? []
             };
         });
@@ -64,7 +51,7 @@ export class DataCleaningBusiness {
     static async DoHandleMissingValue(UserId: number, Request: HandleMissingValueRequest): Promise<string | null> {
         const datasetUid = (Request?.datasetUid ?? "").trim();
         const columnId = Number(Request?.columnId);
-        const strategyId = Number(Request?.strategyId);
+        const strategyEnumRaw = (Request?.strategyEnum ?? "").trim();
         const constantValueRaw = Request?.constantValue ?? null;
 
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(datasetUid, UserId, Status.Active);
@@ -76,7 +63,7 @@ export class DataCleaningBusiness {
             return "A valid column is required.";
         }
 
-        if (!Number.isFinite(strategyId) || strategyId <= 0) {
+        if (strategyEnumRaw === "") {
             return "A valid replacement strategy is required.";
         }
 
@@ -122,19 +109,19 @@ export class DataCleaningBusiness {
         }
 
         // Checks the strategy is active and fits the column's data type
-        const [strategyRows] = await pool.query<StrategyByIdRow[]>(
-            `SELECT id, replacment_strategy_enum, is_active
-             FROM t_missing_value_replacement_strategy_master
-             WHERE id = ?
+        const [strategyRows] = await pool.query<DropdownRow[]>(
+            `SELECT dropdown_enum
+             FROM T_DROPDOWN
+             WHERE dropdown_type = ? AND dropdown_enum = ? AND is_active = ?
              LIMIT 1`,
-            [strategyId]
+            [DropdownTypeMaster.MissingValueReplacement, strategyEnumRaw, Status.Active]
         );
 
-        if (strategyRows.length === 0 || strategyRows[0].is_active !== TrueFalse.True) {
+        if (strategyRows.length === 0) {
             return "Replacement strategy not found or inactive.";
         }
 
-        const strategyEnum = strategyRows[0].replacment_strategy_enum as MissingValueReplacementStrategy;
+        const strategyEnum = strategyEnumRaw as MissingValueReplacementStrategy;
         const allowed = ALLOWED_DATATYPES_BY_STRATEGY[strategyEnum] ?? [];
 
         if (!allowed.includes(column.type as DataType)) {

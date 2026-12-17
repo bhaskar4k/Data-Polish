@@ -1,9 +1,7 @@
 export interface MissingValueReplacementStrategyItem {
-    id: number;
     replacementStrategyName: string;
     replacmentStrategyEnum: string;
     replacmentStrategyDescription: string;
-    isActive: number;
     allowedDatatypeToBePerformedOn: number[];
 }
 
@@ -21,6 +19,6 @@ export const MissingValueReplacementStrategyEnum = {
 export interface HandleMissingValuePayload {
     datasetUid: string;
     columnId: number;
-    strategyId: number;
+    strategyEnum: string;
     constantValue: string | null;
 }

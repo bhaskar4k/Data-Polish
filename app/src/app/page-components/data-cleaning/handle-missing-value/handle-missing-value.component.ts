@@ -79,7 +79,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     if (!this.SelectedStrategy) {
       return null;
     }
-    return this.Strategies.find(s => s.id === this.SelectedStrategy!.id) ?? null;
+    return this.Strategies.find(s => s.replacmentStrategyEnum === this.SelectedStrategy!.id) ?? null;
   }
 
   get IsConstantStrategy(): boolean {
@@ -146,7 +146,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     const payload: HandleMissingValuePayload = {
       datasetUid: this.SelectedDataset.datasetUid,
       columnId: Number(this.SelectedColumn.id),
-      strategyId: Number(this.SelectedStrategy.id),
+      strategyEnum: String(this.SelectedStrategy.id),
       constantValue: this.IsConstantStrategy ? this.ConstantValue : null
     };
 
@@ -251,7 +251,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
         && !(s.allowedDatatypeToBePerformedOn ?? []).includes(columnType);
 
       return {
-        id: s.id,
+        id: s.replacmentStrategyEnum,
         text: s.replacementStrategyName,
         disabled
       };

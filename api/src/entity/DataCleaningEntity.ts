@@ -10,6 +10,7 @@ export interface MissingValueReplacementStrategyItem {
 
 export interface HandleMissingValueRequest {
     datasetUid: string;
+    datasetVersion: number;
     columnId: number;
     strategyEnum: string;
     constantValue: string | null;
@@ -18,19 +19,13 @@ export interface HandleMissingValueRequest {
 export interface MissingValueHandlingQueuePayload {
     datasetId: number;
     datasetUid: string;
+    datasetVersion: number;
+    sourceDatasetVersion: number;
     columnId: number;
     columnName: string;
     columnType: number;
     strategyEnum: string;
     constantValue: string | null;
-}
-
-export interface DatasetUidRow extends RowDataPacket {
-    id: number;
-    dataset_uid: string;
-    created_by: number;
-    is_processed: number;
-    processing_status: number;
 }
 
 export interface ColumnByIdRow extends RowDataPacket {

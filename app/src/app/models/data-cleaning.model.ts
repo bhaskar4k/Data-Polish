@@ -18,6 +18,7 @@ export const MissingValueReplacementStrategyEnum = {
 
 export interface HandleMissingValuePayload {
     datasetUid: string;
+    datasetVersion: number;
     columnId: number;
     strategyEnum: string;
     constantValue: string | null;

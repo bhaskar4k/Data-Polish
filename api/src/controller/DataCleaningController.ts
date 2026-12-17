@@ -33,6 +33,7 @@ export class DataCleaningController {
 
             const payload: HandleMissingValueRequest = {
                 datasetUid: String(req.body?.datasetUid ?? "").trim(),
+                datasetVersion: Number(req.body?.datasetVersion),
                 columnId: Number(req.body?.columnId),
                 strategyEnum: String(req.body?.strategyEnum ?? "").trim(),
                 constantValue: req.body?.constantValue ?? null

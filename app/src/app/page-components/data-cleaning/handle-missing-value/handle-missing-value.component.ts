@@ -146,12 +146,13 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
 
   OnClean(): void {
     // IsCleanDisabled gates every mandatory field, so these narrowings are only for TS.
-    if (!this.SelectedDataset || !this.SelectedColumn || !this.SelectedStrategy) {
+    if (!this.SelectedDataset || !this.SelectedVersion || !this.SelectedColumn || !this.SelectedStrategy) {
       return;
     }
 
     const payload: HandleMissingValuePayload = {
       datasetUid: this.SelectedDataset.datasetUid,
+      datasetVersion: Number(this.SelectedVersion.id),
       columnId: Number(this.SelectedColumn.id),
       strategyEnum: String(this.SelectedStrategy.id),
       constantValue: this.IsConstantStrategy ? this.ConstantValue : null

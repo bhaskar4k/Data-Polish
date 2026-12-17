@@ -125,42 +125,6 @@ const menuItems: MenuSeed[] = [
             route: "/audit-history/dataset",
             access_type: MenuAccessType.Authenticated
         },
-        {
-            active: 1,
-            displayOrder: 2,
-            icon: "bi bi-list-columns-reverse",
-            label: "Dataset Column",
-            parentLabel: "Audit History",
-            route: null,
-            access_type: MenuAccessType.Authenticated
-        },
-            {
-                active: 1,
-                displayOrder: 1,
-                icon: "bi bi-funnel",
-                label: "Missing Value Handling",
-                parentLabel: "Dataset Column",
-                route: "/audit-history/dataset-column/missing-value-handling",
-                access_type: MenuAccessType.Authenticated
-            },
-            {
-                active: 1,
-                displayOrder: 2,
-                icon: "bi bi-copy",
-                label: "Duplicate Handling",
-                parentLabel: "Dataset Column",
-                route: "/audit-history/dataset-column/duplicate-handling",
-                access_type: MenuAccessType.Authenticated
-            },
-            {
-                active: 1,
-                displayOrder: 3,
-                icon: "bi bi-wrench-adjustable",
-                label: "Transformation",
-                parentLabel: "Dataset Column",
-                route: "/audit-history/dataset-column/transformation",
-                access_type: MenuAccessType.Authenticated
-            },
     // Storage Control
     {
         active: 1,

@@ -36,8 +36,3 @@ export interface ColumnByIdRow extends RowDataPacket {
     nullable: number;
 }
 
-export interface HandleMissingValuePythonResponse {
-    filePath: string;
-    columnName: string;
-    strategy: string;
-}

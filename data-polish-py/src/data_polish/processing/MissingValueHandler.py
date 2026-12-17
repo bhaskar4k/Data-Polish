@@ -168,11 +168,7 @@ def HandleMissingValue(
         )
 
     return SuccessDto(
-        {
-            "filePath": SaveFilePath,
-            "columnName": ColumnName,
-            "strategy": ReplacementStrategy,
-        },
+        True,
         "Missing values handled.",
         HttpStatusCode.OK,
     )

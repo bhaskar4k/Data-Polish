@@ -1,7 +1,7 @@
 import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { DatasetProcessingPayload, QueueStatus } from "../entity/ProcessingEntity";
-import { MissingValueHandlingQueuePayload, HandleMissingValuePythonResponse } from "../entity/DataCleaningEntity";
+import { MissingValueHandlingQueuePayload } from "../entity/DataCleaningEntity";
 import { DatasetRowForProcessing, DatafileMetadata, ColumnLookupRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
@@ -412,7 +412,7 @@ export class ProcessingBusiness {
             await Logger.Info(`ProcessColumnRenaming: renaming column [${oldName}] to [${NewColumnName}] from ${sourcePath} into ${targetPath}.`, userId);
 
             // Renames the column and saves the result as the new version's parquet
-            const renameResponse = await RunPython<{ filePath: string; oldName: string; newName: string }>(
+            const renameResponse = await RunPython<boolean>(
                 "RenameColumnInParquet",
                 { FilePath: sourcePath, OldName: oldName, NewName: NewColumnName, SaveFilePath: targetPath },
                 ProcessingTimeoutMs
@@ -542,7 +542,7 @@ export class ProcessingBusiness {
             await Logger.Info(`ProcessColumnDeletion: deleting column [${columnName}] from ${sourcePath} into ${targetPath}.`, userId);
 
             // Drops the column and saves the result as the new version's parquet
-            const deleteResponse = await RunPython<{ filePath: string; columnName: string }>(
+            const deleteResponse = await RunPython<boolean>(
                 "DeleteColumnFromParquet",
                 { FilePath: sourcePath, ColumnName: columnName, SaveFilePath: targetPath },
                 ProcessingTimeoutMs
@@ -674,7 +674,7 @@ export class ProcessingBusiness {
             await Logger.Info(`ProcessMissingValueHandling: filling column [${columnName}] with ${StrategyEnum} from ${sourcePath} into ${targetPath}.`, userId);
 
             // Fills the column's missing values and saves the result as the new version's parquet
-            const handleResponse = await RunPython<HandleMissingValuePythonResponse>(
+            const handleResponse = await RunPython<boolean>(
                 "HandleMissingValue",
                 { FilePath: sourcePath, ColumnName: columnName, ReplacementStrategy: StrategyEnum, SaveFilePath: targetPath, ConstantValue },
                 ProcessingTimeoutMs

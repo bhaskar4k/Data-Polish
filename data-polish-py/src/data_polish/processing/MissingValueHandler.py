@@ -14,22 +14,10 @@ from typing import Any, Callable
 import polars as pl
 
 from ..dto import BaseDto, ErrorDto, SuccessDto
-from ..enums import HttpStatusCode
+from ..enums import HttpStatusCode, MissingValueReplacementStrategy
 from ..ingestion.DataReader import GetExtension, ReadFileAsPolarsLazyFrame
 from ..ingestion.FileWriter import SaveLazyFrameAsParquet
 from ..registry import expose
-
-
-# Mirrors MissingValueReplacementStrategy in api/src/enum/DropdownEnum.ts. Values are the contract
-# across Node, Python and the DB-seeded T_DROPDOWN.dropdown_enum; never rename, only add.
-MEAN = "MEAN"
-MEDIAN = "MEDIAN"
-MODE = "MODE"
-MIN = "MIN"
-MAX = "MAX"
-CONSTANT = "CONSTANT"
-FORWARD_FILL = "FORWARD_FILL"
-BACKWARD_FILL = "BACKWARD_FILL"
 
 
 def _apply_mean(lf: pl.LazyFrame, column: str, _constant: str | None) -> pl.LazyFrame:
@@ -79,17 +67,18 @@ def _apply_backward_fill(lf: pl.LazyFrame, column: str, _constant: str | None) -
 
 
 # Switch over strategy. Keeping this as a map (rather than if/elif) keeps the dispatch in one
-# place and makes it easy to add a strategy later: define `_apply_x`, register it here, and the
-# enum constant above.
+# place and makes it easy to add a strategy later: define `_apply_x`, register it here, and add the
+# value to the MissingValueReplacementStrategy enum. The enum is a str enum, so a plain string
+# like "MEAN" from the API finds its handler directly.
 _STRATEGY_HANDLERS: dict[str, Callable[[pl.LazyFrame, str, str | None], pl.LazyFrame]] = {
-    MEAN: _apply_mean,
-    MEDIAN: _apply_median,
-    MODE: _apply_mode,
-    MIN: _apply_min,
-    MAX: _apply_max,
-    CONSTANT: _apply_constant,
-    FORWARD_FILL: _apply_forward_fill,
-    BACKWARD_FILL: _apply_backward_fill,
+    MissingValueReplacementStrategy.Mean: _apply_mean,
+    MissingValueReplacementStrategy.Median: _apply_median,
+    MissingValueReplacementStrategy.Mode: _apply_mode,
+    MissingValueReplacementStrategy.Min: _apply_min,
+    MissingValueReplacementStrategy.Max: _apply_max,
+    MissingValueReplacementStrategy.Constant: _apply_constant,
+    MissingValueReplacementStrategy.ForwardFill: _apply_forward_fill,
+    MissingValueReplacementStrategy.BackwardFill: _apply_backward_fill,
 }
 
 
@@ -108,8 +97,8 @@ def HandleMissingValue(
     it to SaveFilePath with os.replace, so a crash mid-write cannot leave a half-written file.
     The temp file is cleaned up on any failure path.
 
-    ReplacementStrategy is one of MEAN / MEDIAN / MODE / MIN / MAX / CONSTANT / FORWARD_FILL /
-    BACKWARD_FILL. ConstantValue is required (and only used) when it is CONSTANT.
+    ReplacementStrategy is a value of the MissingValueReplacementStrategy enum
+    (enums/missing_value_replacement_strategy.py). ConstantValue is required (and only used) when it is CONSTANT.
     """
     if not os.path.isfile(FilePath):
         return ErrorDto(False, "File not found.", HttpStatusCode.NOT_FOUND)

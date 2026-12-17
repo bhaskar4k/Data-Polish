@@ -558,9 +558,6 @@ export class DatasetBusiness {
     }
 
 
-
-
-
     /* Renames a dataset and adds a history row in one transaction.
     Returns an error message, or null on success. */
     static async UpdateName(UserId: number, DatasetUid: string, NewName: string): Promise<string | null> {

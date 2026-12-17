@@ -160,6 +160,17 @@
     font-weight: 500;
 }
 
+/* Option text fills the row so its hover tooltip shows anywhere on the option,
+   and still receives hover when the option is disabled */
+::ng-deep .single-select-panel .mat-mdc-option .single-select-option-text {
+    display: block;
+    pointer-events: auto;
+}
+
+::ng-deep .single-select-panel .mat-mdc-option.mdc-list-item--disabled .single-select-option-text {
+    cursor: default;
+}
+
 /* Empty-state option (shown when there are no items in the dropdown) */
 ::ng-deep .single-select-panel .mat-mdc-option.single-select-empty {
     cursor: default !important;

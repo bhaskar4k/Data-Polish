@@ -253,6 +253,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
       return {
         id: s.replacmentStrategyEnum,
         text: s.replacementStrategyName,
+        hoverText: s.replacmentStrategyDescription || undefined,
         disabled
       };
     });

@@ -65,6 +65,12 @@ export interface DatasetPage {
     pageSize: number;
 }
 
+export interface DatasetOwnerIdRow extends RowDataPacket {
+    id: number;
+    created_by: number;
+    is_active: number;
+}
+
 export interface DatasetVersionRow extends RowDataPacket {
     id: number;
     dataset_id: number;

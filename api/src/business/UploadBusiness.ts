@@ -11,7 +11,7 @@ import { BuildRawFilePath, GetAllowedExtensions } from "../util/DatasetUtil";
 import { Logger } from "../log/Logger";
 import { UploadInitiateResult, UploadSession } from "../entity/UploadEntity";
 import { DatasetActionType } from "../enum/DatasetActionType";
-import { DatasetOwnerIdRow } from "../entity/DatasetHistoryEntity";
+import { DatasetOwnerIdRow } from "../entity/DatasetEntity";
 import { DatasetBusiness } from "./DatasetBusiness";
 
 

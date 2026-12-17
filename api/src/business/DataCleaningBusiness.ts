@@ -161,7 +161,7 @@ export class DataCleaningBusiness {
                 connection,
                 datasetId,
                 DatasetActionType.MISSING_VALUE_HANDLING,
-                `Queued handling missing values of column [${column.column_name}] with [${strategyName}] from ${GenerateDatasetVersionLabel(datasetVersion)} as ${GenerateDatasetVersionLabel(newVersion)}.`
+                `Queued filling missing values of column [${column.column_name}] with [${strategyName}]${constantValue !== null ? ` (value: "${constantValue}")` : ""} from ${GenerateDatasetVersionLabel(datasetVersion)} as ${GenerateDatasetVersionLabel(newVersion)}.`
             );
 
             await connection.commit();

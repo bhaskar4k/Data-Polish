@@ -2,7 +2,7 @@
     <mat-spinner diameter="50"></mat-spinner>
 </div>
 
-<div class="card shadow-sm m-3 p-3">
+<div class="card shadow-sm m-2 m-sm-3 p-2 p-sm-3 handle-missing-value-card">
     <div class="app-page-header">
         <h4 class="app-page-title">
             <i class="bi bi-funnel me-2 text-info"></i>
@@ -14,21 +14,34 @@
         Pick a dataset, then clean one column at a time by choosing a replacement strategy.
     </p>
 
-    <!-- Step 0: Dataset selection -->
+    <!-- Step 0: Dataset and version selection -->
     <div class="step-block">
         <div class="step-label">
-            <span>Select a dataset <span class="text-danger">*</span></span>
+            <span>Select a dataset and its version</span>
             <button type="button" class="app-icon-button text-primary ms-auto" matTooltip="Preview top N rows"
                 matTooltipPosition="above" aria-label="Preview dataset" *ngIf="CanPreview" [disabled]="MatProgressBar"
                 (click)="OnPreview()">
                 <i class="bi bi-eye-fill"></i>
             </button>
         </div>
-        <app-dataset-selection (datasetChange)="OnDatasetChange($event)"></app-dataset-selection>
+
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label class="field-label">Dataset <span class="text-danger">*</span></label>
+                <app-dataset-selection (datasetChange)="OnDatasetChange($event)"></app-dataset-selection>
+            </div>
+
+            <div class="col-12 col-md-6" *ngIf="SelectedDataset">
+                <label class="field-label">Version <span class="text-danger">*</span></label>
+                <app-dataset-version-selection [datasetUid]="SelectedDataset.datasetUid" [autoSelectLatest]="false"
+                    (versionChange)="OnVersionChange($event)">
+                </app-dataset-version-selection>
+            </div>
+        </div>
     </div>
 
     <!-- Step 1: Column + strategy -->
-    <div class="step-block mt-4" *ngIf="SelectedDataset && IsColumnListPulledFromDb">
+    <div class="step-block mt-4" *ngIf="SelectedDataset && SelectedVersion && IsColumnListPulledFromDb">
         <div class="step-label">
             <span>Pick a column and its replacement strategy</span>
         </div>
@@ -38,14 +51,14 @@
         </p>
 
         <div class="row g-3" *ngIf="NullableColumns.length > 0">
-            <div class="col-md-6">
+            <div class="col-12 col-md-6">
                 <label class="field-label">Column <span class="text-danger">*</span></label>
                 <app-single-selection-dropdown [options]="ColumnOptions" [selectedItem]="SelectedColumn"
                     placeholder="Select column" (selectionChange)="OnColumnChange($event)">
                 </app-single-selection-dropdown>
             </div>
 
-            <div class="col-md-6" *ngIf="SelectedColumn !== null && IsSearchStrategyPulledFromDb">
+            <div class="col-12 col-md-6" *ngIf="SelectedColumn !== null && IsSearchStrategyPulledFromDb">
                 <label class="field-label">Replacement strategy <span class="text-danger">*</span></label>
                 <app-single-selection-dropdown [options]="StrategyOptions" [selectedItem]="SelectedStrategy"
                     placeholder="Select strategy" (selectionChange)="OnStrategyChange($event)">
@@ -111,7 +124,8 @@
             </div>
 
             <div class="col-12 d-flex justify-content-end">
-                <button type="button" class="btn btn-primary" [disabled]="IsCleanDisabled" (click)="OnClean()">
+                <button type="button" class="btn btn-primary clean-button" [disabled]="IsCleanDisabled"
+                    (click)="OnClean()">
                     <i class="bi bi-magic me-1"></i> Clean
                 </button>
             </div>

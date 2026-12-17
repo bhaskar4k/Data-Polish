@@ -16,6 +16,7 @@ import {
 } from '../../../models/data-cleaning.model';
 import { Dropdown } from '../../../models/common.model';
 import { DatasetSelectionComponent } from '../../../page-components-shared/dataset-selection/dataset-selection.component';
+import { DatasetVersionSelectionComponent } from '../../../page-components-shared/dataset-version-selection/dataset-version-selection.component';
 import { SingleSelectionDropdownComponent } from '../../../page-components-shared/single-selection-dropdown/single-selection-dropdown.component';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { ResponseTypeColor } from '../../../constants/commonConsts';
@@ -29,6 +30,7 @@ import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
     MatProgressSpinnerModule,
     MatTooltipModule,
     DatasetSelectionComponent,
+    DatasetVersionSelectionComponent,
     SingleSelectionDropdownComponent
   ],
   templateUrl: './handle-missing-value.component.html',
@@ -43,6 +45,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
   IsSearchStrategyPulledFromDb = false;
 
   SelectedDataset: DatasetItem | null = null;
+  SelectedVersion: Dropdown | null = null;
 
   RowCount: number | null = null;
   NullableColumns: DatasetColumnItem[] = [];
@@ -127,14 +130,8 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
 
   private ResetComponentState(): void {
     this.SelectedDataset = null;
-    this.IsColumnListPulledFromDb = false;
-    this.RowCount = null;
-    this.NullableColumns = [];
-    this.ColumnOptions = [];
-    this.SelectedColumn = null;
-    this.SelectedStrategy = null;
-    this.ConstantValue = '';
-    this.RebuildStrategyOptions();
+    this.SelectedVersion = null;
+    this.ClearColumnState();
   }
 
   OnClean(): void {
@@ -183,6 +180,24 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
 
   OnDatasetChange(dataset: DatasetItem | null): void {
     this.SelectedDataset = dataset;
+    // The version dropdown reloads for the new dataset and selects its latest version
+    this.SelectedVersion = null;
+    this.ClearColumnState();
+  }
+
+  OnVersionChange(version: Dropdown | null): void {
+    this.SelectedVersion = version;
+    this.ClearColumnState();
+
+    if (!this.SelectedDataset || !version) {
+      return;
+    }
+
+    this.LoadColumns(this.SelectedDataset.datasetUid, Number(version.id));
+  }
+
+  private ClearColumnState(): void {
+    this.columnSubscription?.unsubscribe();
     this.IsColumnListPulledFromDb = false;
     this.RowCount = null;
     this.NullableColumns = [];
@@ -190,12 +205,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     this.SelectedColumn = null;
     this.SelectedStrategy = null;
     this.ConstantValue = '';
-
-    if (!dataset) {
-      return;
-    }
-
-    this.LoadColumns(dataset.datasetUid);
+    this.RebuildStrategyOptions();
   }
 
   OnColumnChange(option: Dropdown): void {
@@ -214,11 +224,12 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
   }
 
   get CanPreview(): boolean {
-    return !!this.SelectedDataset && this.SelectedDataset.isActive && this.SelectedDataset.isProcessed;
+    return !!this.SelectedDataset && !!this.SelectedVersion
+      && this.SelectedDataset.isActive && this.SelectedDataset.isProcessed;
   }
 
   OnPreview(): void {
-    if (!this.CanPreview || this.MatProgressBar || !this.SelectedDataset) {
+    if (!this.CanPreview || this.MatProgressBar || !this.SelectedDataset || !this.SelectedVersion) {
       return;
     }
 
@@ -227,7 +238,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
       {
         data: {
           datasetUid: this.SelectedDataset.datasetUid,
-          datasetVersion: 1,
+          datasetVersion: Number(this.SelectedVersion.id),
           fileName: this.SelectedDataset.fileName,
           extension: this.SelectedDataset.extension
         },
@@ -288,12 +299,12 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     });
   }
 
-  private LoadColumns(datasetUid: string): void {
+  private LoadColumns(datasetUid: string, datasetVersion: number): void {
     this.MatProgressBar = true;
     this.IsColumnListPulledFromDb = false;
     this.columnSubscription?.unsubscribe();
 
-    this.columnSubscription = this.datasetService.GetDetails(datasetUid, 1).subscribe({
+    this.columnSubscription = this.datasetService.GetDetails(datasetUid, datasetVersion).subscribe({
       next: response => {
         this.MatProgressBar = false;
 

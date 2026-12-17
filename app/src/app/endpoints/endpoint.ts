@@ -48,6 +48,9 @@ export const Endpoints = {
     UserStorage: {
         GetDetails: "UserStorage/GetDetails",
     },
+    Audit: {
+        GetDatasetHistory: "Audit/GetDatasetHistory",
+    },
     UserProfile: {
         GetDetails: "UserProfile/GetDetails",
         ChangePassword: "UserProfile/ChangePassword",

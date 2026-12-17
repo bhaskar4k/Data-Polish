@@ -1,1 +1,65 @@
-<p>history-dataset works!</p>
+<div class="page-loader" *ngIf="MatProgressBar">
+    <mat-spinner diameter="50"></mat-spinner>
+</div>
+
+<div class="card shadow-sm m-2 m-sm-3 p-2 p-sm-3">
+    <div class="app-page-header">
+        <h4 class="app-page-title">
+            <i class="bi bi-clock-history me-2 text-primary"></i>
+            Dataset History
+        </h4>
+
+        <div class="app-page-actions ms-auto">
+            <button type="button" class="app-icon-button text-success" matTooltip="Refresh" matTooltipPosition="above"
+                aria-label="Refresh page" [disabled]="MatProgressBar" (click)="OnRefresh()">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+        </div>
+    </div>
+
+    <p class="text-muted small mb-3">
+        Pick a dataset to see everything that happened to it, newest first.
+    </p>
+
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6">
+            <label class="field-label">Dataset <span class="text-danger">*</span></label>
+            <app-dataset-selection (datasetChange)="OnDatasetChange($event)"></app-dataset-selection>
+        </div>
+    </div>
+
+    @if (SelectedDataset && IsHistoryPulledFromDb) {
+    <div class="app-table-container">
+        <div class="app-table-scroll app-scroll-thin">
+            <table mat-table class="app-table" [dataSource]="History">
+
+                <ng-container matColumnDef="action">
+                    <th mat-header-cell *matHeaderCellDef>Action</th>
+                    <td mat-cell *matCellDef="let row" class="history-action">
+                        <span class="app-badge">{{ row.action }}</span>
+                    </td>
+                </ng-container>
+
+                <ng-container matColumnDef="actionMessage">
+                    <th mat-header-cell *matHeaderCellDef>Details</th>
+                    <td mat-cell *matCellDef="let row" class="history-message">{{ row.actionMessage || '-' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="createdOn">
+                    <th mat-header-cell *matHeaderCellDef>Date</th>
+                    <td mat-cell *matCellDef="let row" class="history-date">{{ row.createdOn | date: DateFormat }}</td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="DisplayedColumns; sticky: true"></tr>
+                <tr mat-row *matRowDef="let row; columns: DisplayedColumns"></tr>
+
+                <tr class="mat-mdc-no-data-row" *matNoDataRow>
+                    <td class="mat-mdc-cell" [attr.colspan]="DisplayedColumns.length">
+                        No history for this dataset.
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    }
+</div>

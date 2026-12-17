@@ -1,0 +1,19 @@
+.field-label {
+    display: block;
+    color: #9ca3af;
+    font-size: 0.8rem;
+    font-weight: 500;
+    margin-bottom: 0.35rem;
+}
+
+/* Action label and date stay on one line; the details wrap */
+.history-action,
+.history-date {
+    white-space: nowrap;
+}
+
+.history-message {
+    min-width: 18rem;
+    white-space: normal;
+    line-height: 1.4;
+}

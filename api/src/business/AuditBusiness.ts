@@ -20,8 +20,7 @@ export class AuditBusiness {
         const [rows] = await pool.query<DatasetHistoryRow[]>(
             `SELECT action_type, action_message, created_on
              FROM T_DATASET_HISTORY
-             WHERE dataset_id = ? AND is_active = ?
-             ORDER BY created_on DESC, id DESC`,
+             WHERE dataset_id = ? AND is_active = ?`,
             [datasetIdOrError, Status.Active]
         );
 

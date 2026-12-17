@@ -1,10 +1,12 @@
-import { Component, OnDestroy, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, Inject, LOCALE_ID, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { CommonModule, formatDate } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
+import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTableModule } from '@angular/material/table';
+import { MatSort, MatSortModule } from '@angular/material/sort';
+import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { AuditService } from '../../../services/audit.service';
 import { DatasetItem } from '../../../models/dataset.model';
 import { DatasetHistoryItem } from '../../../models/audit.model';
@@ -14,30 +16,87 @@ import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 
 @Component({
   selector: 'app-history-dataset',
-  imports: [CommonModule, MatProgressSpinnerModule, MatTableModule, MatTooltipModule, DatasetSelectionComponent],
+  imports: [
+    CommonModule,
+    MatProgressSpinnerModule,
+    MatTableModule,
+    MatPaginatorModule,
+    MatSortModule,
+    MatTooltipModule,
+    DatasetSelectionComponent
+  ],
   templateUrl: './history-dataset.component.html',
   styleUrl: './history-dataset.component.css'
 })
-export class HistoryDatasetComponent implements OnDestroy {
+export class HistoryDatasetComponent implements OnInit, OnDestroy {
   @ViewChild(DatasetSelectionComponent) datasetSelection?: DatasetSelectionComponent;
+
+  // The table is inside an @if, so it mounts only after the history loads.
+  // These setters bind the paginator and sort as soon as they appear.
+  @ViewChild(MatPaginator) set HistoryPaginator(value: MatPaginator | undefined) {
+    if (value) this.HistoryDataSource.paginator = value;
+  }
+
+  @ViewChild(MatSort) set HistorySort(value: MatSort | undefined) {
+    if (value) this.HistoryDataSource.sort = value;
+  }
 
   readonly DateFormat = DateFormat;
   readonly DisplayedColumns = ['action', 'actionMessage', 'createdOn'];
+  readonly PageSizeOptions = [10, 25, 50, 100];
+  readonly PageSize = 10;
+  readonly SearchDebounceMs = 200;
 
   MatProgressBar = false;
   SelectedDataset: DatasetItem | null = null;
-  History: DatasetHistoryItem[] = [];
+  HistoryDataSource = new MatTableDataSource<DatasetHistoryItem>([]);
   IsHistoryPulledFromDb = false;
+  SearchText = '';
+  FirstActivity: string | null = null;
+  LastActivity: string | null = null;
 
+  private readonly search$ = new Subject<string>();
   private historySubscription?: Subscription;
+  private searchSubscription?: Subscription;
 
   constructor(
     private auditService: AuditService,
-    private dialog: MatDialog
-  ) { }
+    private dialog: MatDialog,
+    @Inject(LOCALE_ID) private locale: string
+  ) {
+    // Matches the search text against the action, the details and the shown date
+    this.HistoryDataSource.filterPredicate = (data, filter) => {
+      const text = filter.trim().toLowerCase();
+      if (!text) return true;
+
+      return data.action.toLowerCase().includes(text)
+        || (data.actionMessage ?? '').toLowerCase().includes(text)
+        || this.FormatDate(data.createdOn).toLowerCase().includes(text);
+    };
+
+    // Sorts the date by time, and text columns without case
+    this.HistoryDataSource.sortingDataAccessor = (data, sortHeaderId) => {
+      switch (sortHeaderId) {
+        case 'action': return data.action.toLowerCase();
+        case 'actionMessage': return (data.actionMessage ?? '').toLowerCase();
+        case 'createdOn': return new Date(data.createdOn).getTime();
+        default: return '';
+      }
+    };
+  }
+
+  ngOnInit(): void {
+    this.searchSubscription = this.search$
+      .pipe(debounceTime(this.SearchDebounceMs), distinctUntilChanged())
+      .subscribe((text) => {
+        this.HistoryDataSource.filter = text;
+        this.HistoryDataSource.paginator?.firstPage();
+      });
+  }
 
   ngOnDestroy(): void {
     this.historySubscription?.unsubscribe();
+    this.searchSubscription?.unsubscribe();
   }
 
   OnDatasetChange(dataset: DatasetItem | null): void {
@@ -47,6 +106,11 @@ export class HistoryDatasetComponent implements OnDestroy {
     if (dataset) {
       this.LoadHistory(dataset.datasetUid);
     }
+  }
+
+  OnSearch(text: string): void {
+    this.SearchText = text;
+    this.search$.next(text);
   }
 
   // Clears the selection and reloads the dataset list.
@@ -59,10 +123,24 @@ export class HistoryDatasetComponent implements OnDestroy {
     this.datasetSelection?.Reload();
   }
 
+  // Formats a date the same way the table's date pipe shows it, so search matches what is seen.
+  private FormatDate(value: string): string {
+    try {
+      return formatDate(value, DateFormat, this.locale);
+    } catch {
+      return '';
+    }
+  }
+
+  // Clears the loaded history, the summary and the search text.
   private ClearHistory(): void {
     this.historySubscription?.unsubscribe();
-    this.History = [];
+    this.HistoryDataSource.data = [];
     this.IsHistoryPulledFromDb = false;
+    this.SearchText = '';
+    this.HistoryDataSource.filter = '';
+    this.FirstActivity = null;
+    this.LastActivity = null;
   }
 
   private LoadHistory(datasetUid: string): void {
@@ -79,7 +157,14 @@ export class HistoryDatasetComponent implements OnDestroy {
           return;
         }
 
-        this.History = response.data ?? [];
+        const items: DatasetHistoryItem[] = response.data ?? [];
+        this.HistoryDataSource.data = items;
+
+        // Finds the oldest and newest event for the summary
+        const times = items.map((item) => new Date(item.createdOn).getTime()).filter((time) => !isNaN(time));
+        this.FirstActivity = times.length ? new Date(Math.min(...times)).toISOString() : null;
+        this.LastActivity = times.length ? new Date(Math.max(...times)).toISOString() : null;
+
         this.IsHistoryPulledFromDb = true;
       },
       error: () => {

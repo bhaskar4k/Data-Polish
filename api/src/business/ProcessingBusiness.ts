@@ -5,6 +5,7 @@ import { MissingValueHandlingQueuePayload } from "../entity/DataCleaningEntity";
 import { DatasetRowForProcessing, DatafileMetadata, ColumnLookupRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
+import { DropdownTypeMaster } from "../enum/DropdownEnum";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { RunPython } from "../python-manager/PythonManager";
 import { BuildRawFilePath, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
@@ -350,6 +351,8 @@ export class ProcessingBusiness {
         let datasetVersionId: number | null = null;
         let userId: number | null = null;
         let versionLabel = "";
+        // Describes the rename in history messages; uses the column id until its name is read
+        let renameDetail = `Renaming column ID ${ColumnId} to [${NewColumnName}]`;
 
         try {
             await Logger.Info(`ProcessColumnRenaming: started for dataset ${DatasetId} version ${DatasetVersion}.`);
@@ -386,8 +389,6 @@ export class ProcessingBusiness {
             datasetVersionId = Number(datasetVersion.id);
             versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
 
-            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Column renaming has been started for ${versionLabel}.`);
-
             // Loads the source version the rename is based on
             const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
 
@@ -406,6 +407,13 @@ export class ProcessingBusiness {
             }
 
             const oldName = columnLookup[0].column_name;
+            renameDetail = `Renaming column [${oldName}] to [${NewColumnName}]`;
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(
+                DatasetId,
+                datasetVersionId,
+                `${renameDetail} in ${versionLabel} (from ${GenerateDatasetVersionLabel(SourceDatasetVersion)}) has started.`
+            );
             const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
             const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
 
@@ -460,7 +468,7 @@ export class ProcessingBusiness {
                 await ProcessingBusiness.MarkDatasetProcessingFailed(
                     DatasetId,
                     datasetVersionId,
-                    `Column renaming has been failed for ${versionLabel}. Deleting temporarily created ${versionLabel}.`,
+                    `${renameDetail} in ${versionLabel} has failed. Deleting temporarily created ${versionLabel}.`,
                     true
                 );
             }
@@ -480,6 +488,8 @@ export class ProcessingBusiness {
         let datasetVersionId: number | null = null;
         let userId: number | null = null;
         let versionLabel = "";
+        // Describes the delete in history messages; uses the column id until its name is read
+        let deleteDetail = `Deleting column ID ${ColumnId}`;
 
         try {
             await Logger.Info(`ProcessColumnDeletion: started for dataset ${DatasetId} version ${DatasetVersion}.`);
@@ -516,8 +526,6 @@ export class ProcessingBusiness {
             datasetVersionId = Number(datasetVersion.id);
             versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
 
-            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Column deletion has been started for ${versionLabel}.`);
-
             // Loads the source version the delete is based on
             const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
 
@@ -536,6 +544,14 @@ export class ProcessingBusiness {
             }
 
             const columnName = columnLookup[0].column_name;
+            deleteDetail = `Deleting column [${columnName}]`;
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(
+                DatasetId,
+                datasetVersionId,
+                `${deleteDetail} in ${versionLabel} (from ${GenerateDatasetVersionLabel(SourceDatasetVersion)}) has started.`
+            );
+
             const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
             const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
 
@@ -590,7 +606,7 @@ export class ProcessingBusiness {
                 await ProcessingBusiness.MarkDatasetProcessingFailed(
                     DatasetId,
                     datasetVersionId,
-                    `Column deletion has been failed for ${versionLabel}. Deleting temporarily created ${versionLabel}.`,
+                    `${deleteDetail} in ${versionLabel} has failed. Deleting temporarily created ${versionLabel}.`,
                     true
                 );
             }
@@ -612,6 +628,8 @@ export class ProcessingBusiness {
         let datasetVersionId: number | null = null;
         let userId: number | null = null;
         let versionLabel = "";
+        // Describes the cleaning in history messages; uses the column id and strategy enum until their names are read
+        let fillDetail = `Filling missing values of column ID ${ColumnId} with [${StrategyEnum}]`;
 
         try {
             await Logger.Info(`ProcessMissingValueHandling: started for dataset ${DatasetId} version ${DatasetVersion}.`);
@@ -648,8 +666,6 @@ export class ProcessingBusiness {
             datasetVersionId = Number(datasetVersion.id);
             versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
 
-            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Missing value handling has been started for ${versionLabel}.`);
-
             // Loads the source version the cleaning is based on
             const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
 
@@ -668,6 +684,21 @@ export class ProcessingBusiness {
             }
 
             const columnName = columnLookup[0].column_name;
+            const sourceLabel = GenerateDatasetVersionLabel(SourceDatasetVersion);
+
+            // Reads the strategy's display name; falls back to its enum
+            const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.MissingValueReplacement);
+            const strategyName = strategies.find((Strategy) => Strategy.id === StrategyEnum)?.text ?? StrategyEnum;
+            const constantDetail = ConstantValue !== null ? ` (value: "${ConstantValue}")` : "";
+            const strategyDetail = `[${strategyName}]${constantDetail}`;
+            fillDetail = `Filling missing values of column [${columnName}] with ${strategyDetail}`;
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(
+                DatasetId,
+                datasetVersionId,
+                `${fillDetail} in ${versionLabel} (from ${sourceLabel}) has started.`
+            );
+
             const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
             const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
 
@@ -709,7 +740,7 @@ export class ProcessingBusiness {
                 userId,
                 ingestedFileSize,
                 metadataResponse.data,
-                `Handled missing values of column [${columnName}] with [${StrategyEnum}] as ${versionLabel}.`
+                `Filled missing values of column [${columnName}] with ${strategyDetail} as ${versionLabel} (from ${sourceLabel}).`
             );
 
             await Logger.Info(
@@ -722,7 +753,7 @@ export class ProcessingBusiness {
                 await ProcessingBusiness.MarkDatasetProcessingFailed(
                     DatasetId,
                     datasetVersionId,
-                    `Missing value handling has been failed for ${versionLabel}. Deleting temporarily created ${versionLabel}.`,
+                    `${fillDetail} in ${versionLabel} has failed. Deleting temporarily created ${versionLabel}.`,
                     true
                 );
             }

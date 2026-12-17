@@ -8,6 +8,13 @@
             <i class="bi bi-funnel me-2 text-info"></i>
             Handle Missing Values
         </h4>
+
+        <div class="app-page-actions ms-auto">
+            <button type="button" class="app-icon-button text-success" matTooltip="Refresh" matTooltipPosition="above"
+                aria-label="Refresh page" [disabled]="MatProgressBar" (click)="OnRefresh()">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+        </div>
     </div>
 
     <p class="text-muted small mb-4">

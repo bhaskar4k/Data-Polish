@@ -128,6 +128,16 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
     return false;
   }
 
+  // Starts the page over: clears every selection and reloads the dataset list and strategies.
+  OnRefresh(): void {
+    if (this.MatProgressBar) {
+      return;
+    }
+    this.ResetComponentState();
+    this.datasetSelection?.Reload();
+    this.LoadStrategies();
+  }
+
   private ResetComponentState(): void {
     this.SelectedDataset = null;
     this.SelectedVersion = null;

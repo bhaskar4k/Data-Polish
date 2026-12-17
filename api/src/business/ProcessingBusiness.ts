@@ -1,6 +1,7 @@
 import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
 import { DatasetProcessingPayload, QueueStatus } from "../entity/ProcessingEntity";
+import { MissingValueHandlingQueuePayload, HandleMissingValuePythonResponse } from "../entity/DataCleaningEntity";
 import { DatasetRowForProcessing, DatafileMetadata, ColumnLookupRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
@@ -594,6 +595,138 @@ export class ProcessingBusiness {
                 );
             }
             await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} column deletion failed.`, error, userId);
+        }
+    }
+
+
+    /* Processes a missing-value handling: writes the source version's parquet with the column's missing values filled
+    to the new version's path, reads its metadata and saves the results.
+    On any error the new version is deleted. */
+    static async ProcessMissingValueHandling(Payload: MissingValueHandlingQueuePayload): Promise<void> {
+        const DatasetId = Number(Payload?.datasetId);
+        const DatasetVersion = Number(Payload?.datasetVersion);
+        const SourceDatasetVersion = Number(Payload?.sourceDatasetVersion);
+        const ColumnId = Number(Payload?.columnId);
+        const StrategyEnum = String(Payload?.strategyEnum ?? "");
+        const ConstantValue = Payload?.constantValue ?? null;
+        let datasetVersionId: number | null = null;
+        let userId: number | null = null;
+        let versionLabel = "";
+
+        try {
+            await Logger.Info(`ProcessMissingValueHandling: started for dataset ${DatasetId} version ${DatasetVersion}.`);
+
+            if (!Number.isFinite(DatasetId) || DatasetId <= 0 || !Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+                await Logger.Error(`Invalid dataset id ${DatasetId} or version ${DatasetVersion} passed to ProcessMissingValueHandling.`);
+                return;
+            }
+
+            const pool = await ConnectionPool;
+
+            // Loads the dataset row
+            const [rows] = await pool.query<DatasetRowForProcessing[]>(
+                `SELECT id, dataset_uid, extension, created_by FROM T_DATASET WHERE id = ? LIMIT 1`,
+                [DatasetId]
+            );
+
+            if (rows.length === 0) {
+                await Logger.Error(`Dataset ${DatasetId} not found while handling missing values.`);
+                return;
+            }
+
+            const dataset = rows[0];
+            userId = Number(dataset.created_by);
+
+            // Loads the new version, which DoHandleMissingValue created
+            const datasetVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, DatasetVersion, userId, Status.Active);
+
+            if (typeof datasetVersion === "string") {
+                await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} can't have missing values handled: ${datasetVersion}`, undefined, userId);
+                return;
+            }
+
+            datasetVersionId = Number(datasetVersion.id);
+            versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(DatasetId, datasetVersionId, `Missing value handling has been started for ${versionLabel}.`);
+
+            // Loads the source version the cleaning is based on
+            const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
+
+            if (typeof sourceVersion === "string") {
+                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId}: ${sourceVersion}`);
+            }
+
+            // Reads the column's name in the source version
+            const [columnLookup] = await pool.query<ColumnLookupRow[]>(
+                `SELECT column_name FROM T_COLUMN WHERE id = ? AND dataset_id = ? AND dataset_version_id = ? LIMIT 1`,
+                [ColumnId, DatasetId, sourceVersion.id]
+            );
+
+            if (columnLookup.length === 0) {
+                throw new Error(`Column ${ColumnId} not found in version ${SourceDatasetVersion} of dataset ${DatasetId}.`);
+            }
+
+            const columnName = columnLookup[0].column_name;
+            const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
+            const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
+
+            await Logger.Info(`ProcessMissingValueHandling: filling column [${columnName}] with ${StrategyEnum} from ${sourcePath} into ${targetPath}.`, userId);
+
+            // Fills the column's missing values and saves the result as the new version's parquet
+            const handleResponse = await RunPython<HandleMissingValuePythonResponse>(
+                "HandleMissingValue",
+                { FilePath: sourcePath, ColumnName: columnName, ReplacementStrategy: StrategyEnum, SaveFilePath: targetPath, ConstantValue },
+                ProcessingTimeoutMs
+            );
+
+            if (!handleResponse.success) {
+                throw new Error(`Python returned error (HandleMissingValue): ${handleResponse.message}`);
+            }
+
+            // Reads column metadata from the new parquet
+            const metadataResponse = await RunPython<DatafileMetadata>(
+                "GetFileMetadata",
+                { FilePath: targetPath },
+                ProcessingTimeoutMs
+            );
+
+            if (!metadataResponse.success || metadataResponse.data === null || metadataResponse.data === undefined) {
+                throw new Error(`Python returned error (GetFileMetadata): ${metadataResponse.message}`);
+            }
+
+            // Reads the parquet size (null skips the quota update)
+            const ingestedFileSize = await SafeGetFileSize(targetPath, `Dataset ${DatasetId} version ${DatasetVersion} parquet`);
+
+            await Logger.Info(
+                `ProcessMissingValueHandling: metadata read for dataset ${DatasetId} version ${DatasetVersion} (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, ${ingestedFileSize ?? "unknown"} bytes).`,
+                userId
+            );
+
+            await ProcessingBusiness.PersistDatasetProcessingMetadata(
+                DatasetId,
+                datasetVersionId,
+                userId,
+                ingestedFileSize,
+                metadataResponse.data,
+                `Handled missing values of column [${columnName}] with [${StrategyEnum}] as ${versionLabel}.`
+            );
+
+            await Logger.Info(
+                `Dataset ${DatasetId} version ${DatasetVersion} processed with missing values of column [${columnName}] handled by ${StrategyEnum} (parquet at ${targetPath}).`,
+                userId
+            );
+        } catch (error) {
+            // Deletes the temporary version and its columns, only if it was found
+            if (datasetVersionId !== null) {
+                await ProcessingBusiness.MarkDatasetProcessingFailed(
+                    DatasetId,
+                    datasetVersionId,
+                    `Missing value handling has been failed for ${versionLabel}. Deleting temporarily created ${versionLabel}.`,
+                    true
+                );
+            }
+            await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} missing value handling failed.`, error, userId);
         }
     }
 }

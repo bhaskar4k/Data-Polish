@@ -36,17 +36,8 @@ export interface ColumnByIdRow extends RowDataPacket {
     nullable: number;
 }
 
-export interface ColumnMetadata {
-    type: number;
-    nullable: boolean;
-    uniqueCount: number;
-    nullValueCount: number;
-}
-
 export interface HandleMissingValuePythonResponse {
     filePath: string;
     columnName: string;
     strategy: string;
-    backupPath: string;
-    columnMetadata: ColumnMetadata;
 }

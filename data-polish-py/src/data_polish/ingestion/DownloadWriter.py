@@ -15,6 +15,8 @@ import polars as pl
 from .DataReader import GetExtension, IsSupported, ReadFileAsPolarsLazyFrame, SupportedExtensions
 from ..dto import BaseDto, ErrorDto, SuccessDto
 from ..enums import HttpStatusCode
+# Imported as FileType because the exposed function's parameter is named DownloadedFileType
+from ..enums import DownloadedFileType as FileType
 from ..registry import expose
 
 
@@ -22,12 +24,6 @@ from ..registry import expose
 # push the final chunk past the cap, and so the file naming matches the "1 million per file"
 # contract the caller advertises.
 ExcelChunkRowCount = 1_000_000
-
-# Mirror of api/src/enum/DownloadedFileType.ts and the Angular enum of the same name.
-# Values are the contract between the Node API, this package and the UI; never renumber.
-FileTypeExcel = 1
-FileTypeCsv = 2
-FileTypeParquet = 3
 
 
 def _ResetFolder(DestinationFolderpath: str) -> None:
@@ -70,11 +66,11 @@ def GenerateDownloadableIngestedDatasetFile(
     IngestDatasetFilepath: str,
     DestinationFolderpath: str,
     GeneratedFileName: str,
-    DownloadedFileType: int = FileTypeExcel,
+    DownloadedFileType: int = FileType.Excel,
 ) -> BaseDto:
     """Produces the files the HTTP layer will stream for a dataset download.
 
-    DownloadedFileType uses the shared enum: Excel = 1, CSV = 2, Parquet = 3.
+    DownloadedFileType is a value of the shared DownloadedFileType enum (enums/downloaded_file_type.py).
     Returns True as data once the file(s) are written inside DestinationFolderpath;
     the Node side lists that folder to decide whether to serve one file or a zip.
     """
@@ -103,22 +99,23 @@ def GenerateDownloadableIngestedDatasetFile(
         _ResetFolder(DestinationFolderpath)
         Lazy = ReadFileAsPolarsLazyFrame(IngestDatasetFilepath)
 
-        if DownloadedFileType == FileTypeCsv:
+        if DownloadedFileType == FileType.CSV:
             FileName = f"{GeneratedFileName}.csv"
             # sink_csv streams one row group at a time, which keeps memory flat for very large datasets.
             Lazy.sink_csv(os.path.join(DestinationFolderpath, FileName))
 
-        elif DownloadedFileType == FileTypeParquet:
+        elif DownloadedFileType == FileType.Parquet:
             FileName = f"{GeneratedFileName}.parquet"
             Lazy.sink_parquet(os.path.join(DestinationFolderpath, FileName))
 
-        elif DownloadedFileType == FileTypeExcel:
+        elif DownloadedFileType == FileType.Excel:
             _WriteExcelChunks(Lazy, DestinationFolderpath, GeneratedFileName)
 
         else:
             return ErrorDto(
                 False,
-                f"Unknown DownloadedFileType '{DownloadedFileType}'. Expected 1 (Excel), 2 (CSV) or 3 (Parquet).",
+                f"Unknown DownloadedFileType '{DownloadedFileType}'. Expected one of: "
+                + ", ".join(f"{Type.value} ({Type.name})" for Type in FileType) + ".",
                 HttpStatusCode.BAD_REQUEST,
             )
 

@@ -5,9 +5,14 @@ folder. Excel is written in slices of at most 1_000_000 rows per workbook becaus
 below Excel's 1,048,576 hard row cap, so a 3M-row dataset produces three full chunks plus
 one tail chunk. The destination folder is wiped before every run so a previous download
 never leaks into the current one.
+
+GenerateDownloadableExcelFile writes any list of rows (e.g. a dataset's history) to Excel the same way.
 """
 
 import os
+from typing import Any
+
+import polars as pl
 
 from .DataReader import GetExtension, IsSupported, ReadFileAsPolarsLazyFrame, SupportedExtensions
 from .FileWriter import ResetFolder, SaveLazyFrameAsCsv, SaveLazyFrameAsParquet
@@ -84,3 +89,62 @@ def GenerateDownloadableIngestedDatasetFile(
         )
 
     return SuccessDto(True, "Download file(s) generated.", HttpStatusCode.OK)
+
+
+@expose
+def GenerateDownloadableExcelFile(
+    GeneratedColumnInfo: list[dict[str, str]],
+    GeneratedRowInfo: list[dict[str, Any]],
+    GeneratedFolderPath: str,
+    GeneratedFileName: str,
+) -> BaseDto:
+    """Writes any list of rows to Excel file(s) in GeneratedFolderPath.
+
+    GeneratedRowInfo is a list of objects (one per row). GeneratedColumnInfo has one entry per row
+    property: { dataframe_column_name, renamed_column_name }. The columns are kept in that order and
+    renamed to renamed_column_name, then written in 1,000,000-row chunks by WriteExcelChunks.
+    Returns True as data once the file(s) are written.
+    """
+    if not GeneratedColumnInfo:
+        return ErrorDto(False, "Column info is required.", HttpStatusCode.BAD_REQUEST)
+
+    if not GeneratedFolderPath or not GeneratedFolderPath.strip():
+        return ErrorDto(False, "Destination folder path is required.", HttpStatusCode.BAD_REQUEST)
+
+    if not GeneratedFileName or not GeneratedFileName.strip():
+        return ErrorDto(False, "Generated file name is required.", HttpStatusCode.BAD_REQUEST)
+
+    # Guard against path separators sneaking in through the generated name so the file never
+    # escapes GeneratedFolderPath.
+    if any(Char in GeneratedFileName for Char in ("/", "\\", "..")):
+        return ErrorDto(False, "Generated file name contains invalid characters.", HttpStatusCode.BAD_REQUEST)
+
+    SourceColumns = [Column.get("dataframe_column_name", "") for Column in GeneratedColumnInfo]
+    RenamedColumns = [Column.get("renamed_column_name", "") for Column in GeneratedColumnInfo]
+
+    if any(not Name for Name in SourceColumns) or any(not Name for Name in RenamedColumns):
+        return ErrorDto(False, "Every column needs a dataframe_column_name and a renamed_column_name.", HttpStatusCode.BAD_REQUEST)
+
+    try:
+        ResetFolder(GeneratedFolderPath)
+
+        # Builds the dataframe from the rows; with no rows the columns still exist so the sheet gets its headers
+        Frame = pl.DataFrame(GeneratedRowInfo or [], schema=SourceColumns if not GeneratedRowInfo else None)
+
+        Missing = [Name for Name in SourceColumns if Name not in Frame.columns]
+        if Missing:
+            return ErrorDto(False, f"Rows have no column(s): {', '.join(Missing)}.", HttpStatusCode.BAD_REQUEST)
+
+        # Keeps only the listed columns, in their order, then renames them for the sheet headers
+        Frame = Frame.select(SourceColumns).rename(dict(zip(SourceColumns, RenamedColumns)))
+
+        WriteExcelChunks(Frame.lazy(), GeneratedFolderPath, GeneratedFileName)
+
+    except Exception as error:  # noqa: BLE001 - propagate as a response, never as a crash
+        return ErrorDto(
+            False,
+            f"Could not generate the Excel file: {error}",
+            HttpStatusCode.UNPROCESSABLE_ENTITY,
+        )
+
+    return SuccessDto(True, "Excel file(s) generated.", HttpStatusCode.OK)

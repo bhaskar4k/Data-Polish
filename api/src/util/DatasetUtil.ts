@@ -78,7 +78,13 @@ export function GenerateDatasetVersionList(DatasetVersions: number[]): Dropdown[
 
 /* Returns the temp folder for a user's generated download files of one dataset version. */
 export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: string, DatasetVersion: number): string {
-    return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), String(DatasetVersion));
+    return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "DATASET", String(DatasetVersion));
+}
+
+
+/* Returns the temp folder for a user's generated download files of one dataset version's history. */
+export function BuildDatasetHistoryDownloadFolderPath(UserId: number, DatasetUid: string): string {
+    return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "HISTORY");
 }
 
 

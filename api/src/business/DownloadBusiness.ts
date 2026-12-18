@@ -3,8 +3,12 @@ import path from "path";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetDetailRow, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
-import { BuildDatasetDownloadFolderPath, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { DatasetHistoryExportRow } from "../entity/AuditEntity";
+import { GenerateExcelPayload } from "../entity/CommonEntity";
+import { BuildDatasetDownloadFolderPath, BuildDatasetHistoryDownloadFolderPath, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { FormatDateTime } from "../util/DateUtil";
 import { CommonBusiness } from "./CommonBusiness";
+import { AuditBusiness } from "./AuditBusiness";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
@@ -180,6 +184,86 @@ export class DownloadBusiness {
             isArchive: false,
             filePath,
             fileName: fullDownloadedFileName
+        };
+    }
+
+
+    /* Generates an Excel file of a dataset's history through Python and returns what to send:
+    the single .xlsx file, or a zip when the history spans several Excel chunks. Returns an error message on failure. */
+    static async PrepareDatasetHistoryDownload(UserId: number, DatasetUid: string): Promise<DatasetDownloadPlan | string> {
+        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
+        if (typeof datasetIdOrError === "string") {
+            return datasetIdOrError;
+        }
+        
+        const history = await AuditBusiness.GetDatasetHistory(UserId, DatasetUid);
+        if (typeof history === "string") {
+            return history;
+        }
+
+        if (history.length === 0) {
+            return "This dataset has no history to download.";
+        }
+
+        const pool = await ConnectionPool;
+
+        // Reads the dataset's name for the file name
+        const [rows] = await pool.query<DatasetDetailRow[]>(
+            `SELECT id, dataset_uid, filename
+             FROM T_DATASET
+             WHERE id = ?
+             LIMIT 1`,
+            [datasetIdOrError]
+        );
+
+        const baseFileName = `${SanitizeDownloadBaseName(rows[0].filename)} - History`;
+        const folderPath = BuildDatasetHistoryDownloadFolderPath(UserId, DatasetUid);
+
+        // Builds the rows and their Excel headers, one column per row property
+        const generatedRows: DatasetHistoryExportRow[] = history.map((item) => ({
+            action: item.action,
+            actionMessage: item.actionMessage ?? "",
+            createdOn: FormatDateTime(item.createdOn)
+        }));
+
+        const payload: GenerateExcelPayload = {
+            GeneratedColumnInfo: [
+                { dataframe_column_name: "action", renamed_column_name: "Action" },
+                { dataframe_column_name: "actionMessage", renamed_column_name: "Details" },
+                { dataframe_column_name: "createdOn", renamed_column_name: "Date" }
+            ],
+            GeneratedRowInfo: generatedRows,
+            GeneratedFolderPath: folderPath,
+            GeneratedFileName: baseFileName
+        };
+
+        // Asks Python to write the Excel file(s) into the history download folder
+        const response = await RunPython<boolean>("GenerateDownloadableExcelFile", { ...payload }, PythonProcessingTimeoutMs);
+
+        if (!response.success || response.data !== true) {
+            await Logger.Error("PrepareDatasetHistoryDownload Python Error", new Error(response.message), UserId);
+            return "Could not prepare the dataset history for download. Please try again.";
+        }
+
+        // Sends the one workbook directly, or all chunks as a zip
+        const excelFiles = fs.readdirSync(folderPath).filter((file) => file.toLowerCase().endsWith(".xlsx"));
+
+        if (excelFiles.length === 0) {
+            return "Could not prepare the dataset history for download. Please try again.";
+        }
+
+        if (excelFiles.length === 1) {
+            return {
+                isArchive: false,
+                filePath: path.join(folderPath, excelFiles[0]),
+                fileName: `${baseFileName}.xlsx`
+            };
+        }
+
+        return {
+            isArchive: true,
+            folderPath,
+            fileName: `${baseFileName}.zip`
         };
     }
 }

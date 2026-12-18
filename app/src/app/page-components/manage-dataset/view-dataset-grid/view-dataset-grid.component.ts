@@ -176,7 +176,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     }
 
     this.downloadService.DownloadDataset(
-      { datasetUid: row.datasetUid, datasetVersion: version.version, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
+      { datasetUid: row.datasetUid, datasetVersion: version.version, versionLabel: version.versionLabel, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
       () => {
         this.DownloadingVersionKeys.add(downloadKey);
         this.MatProgressBar = true;

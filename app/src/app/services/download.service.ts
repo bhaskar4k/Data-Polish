@@ -12,6 +12,7 @@ import { DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogDa
 export interface DatasetDownloadRequest {
     datasetUid: string;
     datasetVersion: number;
+    versionLabel?: string | null;
     isProcessed: boolean;
     fileName: string;
     extension: string;
@@ -73,7 +74,7 @@ export class DownloadService {
         const dialogRef = this.dialog.open<DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult>(
             DownloadIngestedDatasetComponent,
             {
-                data: { datasetUid: request.datasetUid, fileName: request.fileName, extension: request.extension },
+                data: { datasetUid: request.datasetUid, versionLabel: request.versionLabel, fileName: request.fileName, extension: request.extension },
                 autoFocus: 'first-tabbable'
             }
         );

@@ -225,7 +225,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     }
 
     this.downloadService.DownloadDataset(
-      { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), isProcessed: dataset.isProcessed, fileName: dataset.fileName, extension: dataset.extension },
+      { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), versionLabel: this.SelectedVersion?.text, isProcessed: dataset.isProcessed, fileName: dataset.fileName, extension: dataset.extension },
       () => {
         this.Downloading = true;
         this.MatProgressBar = true;

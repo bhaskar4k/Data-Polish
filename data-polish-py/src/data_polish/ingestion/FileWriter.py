@@ -7,6 +7,7 @@ pipeline consumes.
 """
 
 import os
+import shutil
 
 from .DataReader import (
     GetExtension,
@@ -27,6 +28,16 @@ def SaveLazyFrameAsParquet(Lazy, TargetPath: str) -> None:
     """
     os.makedirs(os.path.dirname(TargetPath) or ".", exist_ok=True)
     Lazy.sink_parquet(TargetPath)
+
+
+def ResetFolder(DestinationFolderpath: str) -> None:
+    """Empties DestinationFolderpath (creating it if missing) so old files cannot leak into new output."""
+    if os.path.isdir(DestinationFolderpath):
+        # shutil.rmtree removes the folder itself; recreate it immediately so later writes
+        # do not need to care whether this helper reset or created it.
+        shutil.rmtree(DestinationFolderpath)
+
+    os.makedirs(DestinationFolderpath, exist_ok=True)
 
 
 @expose

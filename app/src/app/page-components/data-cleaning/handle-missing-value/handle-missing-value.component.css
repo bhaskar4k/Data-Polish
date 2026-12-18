@@ -139,3 +139,19 @@
     font-size: 0.72rem;
     letter-spacing: 0.01em;
 }
+
+/* Phones: tighter blocks, two info tiles per row and a full-width Clean button */
+@media (max-width: 575.98px) {
+    .step-block {
+        padding: 0.7rem;
+    }
+
+    .column-info {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 0.5rem;
+    }
+
+    .clean-button {
+        width: 100%;
+    }
+}

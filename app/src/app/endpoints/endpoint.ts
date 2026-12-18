@@ -45,11 +45,11 @@ export const Endpoints = {
         GetMissingValueReplacementStrategies: "DataCleaning/GetMissingValueReplacementStrategies",
         HandleMissingValue: "DataCleaning/HandleMissingValue",
     },
-    DatasetHistory: {
-        GetColumnHistory: "DatasetHistory/GetColumnHistory",
-    },
     UserStorage: {
         GetDetails: "UserStorage/GetDetails",
+    },
+    Audit: {
+        GetDatasetHistory: "Audit/GetDatasetHistory",
     },
     UserProfile: {
         GetDetails: "UserProfile/GetDetails",

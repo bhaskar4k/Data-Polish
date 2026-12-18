@@ -1,3 +1,7 @@
+export enum DropdownTypeMaster {
+    MissingValueReplacement = "MISSING_VALUE_REPLACEMENT",
+}
+
 export enum MissingValueReplacementStrategy {
     Mean = "MEAN",
     Median = "MEDIAN",

@@ -2,9 +2,9 @@ import { validate as IsValidUuid } from "uuid";
 import { ConnectionPool } from "../data-access-layer/database";
 import { RedisCaching } from "../caching/RedisCaching";
 import { UserData } from "../entity/AuthenticationEntity";
-import { MenuItem, MenuRow } from "../entity/CommonEntity";
-import { DatasetOwnerIdRow } from "../entity/DatasetHistoryEntity";
-import { DatasetVersionRow } from "../entity/DatasetEntity";
+import { Dropdown, DropdownRow, MenuItem, MenuRow } from "../entity/CommonEntity";
+import { DropdownTypeMaster } from "../enum/DropdownEnum";
+import { DatasetOwnerIdRow, DatasetVersionRow } from "../entity/DatasetEntity";
 import { MenuAccessType, Status } from "../enum/CommonEnum";
 import { Logger } from "../log/Logger";
 import { GetMenuCacheKey } from "../util/CacheKeyUtil";
@@ -158,5 +158,30 @@ export class CommonBusiness {
         }
 
         return version;
+    }
+
+
+    /* Returns the active dropdown values of one dropdown type from T_DROPDOWN.
+    A value's description, when it has one, becomes its hoverText. */
+    static async GetDropdownList(DropdownType: DropdownTypeMaster): Promise<Dropdown[]> {
+        const pool = await ConnectionPool;
+
+        const [rows] = await pool.query<DropdownRow[]>(
+            `SELECT dropdown_enum, dropdown_name, dropdown_description
+             FROM T_DROPDOWN
+             WHERE dropdown_type = ? AND is_active = ?
+             ORDER BY id`,
+            [DropdownType, Status.Active]
+        );
+
+        // Maps each row to a dropdown item; an empty description gets no hoverText
+        return rows.map((row) => {
+            const item: Dropdown = { id: row.dropdown_enum, text: row.dropdown_name };
+            const description = row.dropdown_description?.trim();
+            if (description) {
+                item.hoverText = description;
+            }
+            return item;
+        });
     }
 }

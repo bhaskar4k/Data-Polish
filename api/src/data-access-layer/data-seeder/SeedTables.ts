@@ -1,6 +1,6 @@
 import { SeedTMenuMaster } from "./TMenuMasterSeeder";
 import { SeedDefaultUserIntoTUserMaster } from "./TUserMasterDefaultUserSeeder";
-import { SeedTMissingValueReplacementStrategy } from "./TMissingValueReplacementStrategySeeder";
+import { SeedTDropdown } from "./TDropdownSeeder";
 import { SeedTStorageMaster } from "./TStorageMasterSeeder";
 
 /* Fills the master tables and the default admin user. */
@@ -10,7 +10,7 @@ export async function SeedTables(): Promise<void> {
 
     await SeedTMenuMaster();
     await SeedDefaultUserIntoTUserMaster();
-    await SeedTMissingValueReplacementStrategy();
+    await SeedTDropdown();
     await SeedTStorageMaster();
 
     console.log("\n Finished :: Seeding Tables");

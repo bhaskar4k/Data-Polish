@@ -114,7 +114,7 @@ def DeleteColumnFromParquet(FilePath: str, ColumnName: str, SaveFilePath: str) -
         )
 
     return SuccessDto(
-        {"filePath": SaveFilePath, "columnName": ColumnName},
+        True,
         "Column removed from file.",
         HttpStatusCode.OK,
     )
@@ -183,7 +183,7 @@ def RenameColumnInParquet(FilePath: str, OldName: str, NewName: str, SaveFilePat
         )
 
     return SuccessDto(
-        {"filePath": SaveFilePath, "oldName": OldName, "newName": NewName},
+        True,
         "Column renamed in file.",
         HttpStatusCode.OK,
     )

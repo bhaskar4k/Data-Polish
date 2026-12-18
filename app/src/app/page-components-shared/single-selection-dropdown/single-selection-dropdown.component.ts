@@ -12,6 +12,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { Dropdown } from '../../models/common.model';
 
 
@@ -21,7 +22,8 @@ import { Dropdown } from '../../models/common.model';
     CommonModule,
     FormsModule,
     MatFormFieldModule,
-    MatSelectModule
+    MatSelectModule,
+    MatTooltipModule
   ],
   templateUrl: './single-selection-dropdown.component.html',
   styleUrl: './single-selection-dropdown.component.css'

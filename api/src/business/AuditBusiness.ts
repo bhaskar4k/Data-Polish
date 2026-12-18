@@ -29,7 +29,7 @@ export class AuditBusiness {
             const actionType = row.action_type as DatasetActionType;
             return {
                 action: DatasetActionTypeLabel[actionType] ?? row.action_type,
-                action_type_code: DatasetActionTypeCodeMap[actionType] ?? DatasetActionTypeCode.QueueingAnProcess,
+                actionTypeCode: DatasetActionTypeCodeMap[actionType] ?? DatasetActionTypeCode.QueueingAnProcess,
                 actionMessage: row.action_message,
                 createdOn: row.created_on
             };

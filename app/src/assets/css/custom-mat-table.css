@@ -394,8 +394,8 @@ div.mat-mdc-select-panel.mdc-menu-surface {
     color: #9ca3af;
 }
 
-/* Dataset history event badges — one color per action_type_code the audit API returns
-   (DatasetActionTypeCode in api/src/enum/DatasetActionType.ts). Use: class="app-badge <action_type_code>". */
+/* Dataset history event badges — one color per actionTypeCode the audit API returns
+   (DatasetActionTypeCode in api/src/enum/DatasetActionType.ts). Use: class="app-badge <actionTypeCode>". */
 .app-badge.upload {
     background-color: rgba(168, 85, 247, 0.18);
     color: #c084fc;

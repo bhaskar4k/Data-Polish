@@ -1,11 +1,10 @@
 import fs from "fs";
-import path from "path";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetDetailRow, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
 import { DatasetHistoryExportRow } from "../entity/AuditEntity";
 import { GenerateExcelPayload } from "../entity/CommonEntity";
-import { BuildDatasetDownloadFolderPath, BuildDatasetHistoryDownloadFolderPath, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildDatasetHistoryDownloadFolderPath, BuildDownloadPlan, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { FormatDateTime } from "../util/DateUtil";
 import { CommonBusiness } from "./CommonBusiness";
 import { AuditBusiness } from "./AuditBusiness";
@@ -135,14 +134,14 @@ export class DownloadBusiness {
             return "Dataset version is not processed yet.";
         }
 
-        // Picks the extension of the chosen file type; Excel has none since it is zipped
+        // Picks the extension of the chosen file type
         let selectedExtension: string;
         if (DownloadedFileTypeValue === DownloadedFileType.CSV) {
             selectedExtension = ".csv";
         } else if (DownloadedFileTypeValue === DownloadedFileType.Parquet) {
             selectedExtension = ".parquet";
         } else if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
-            selectedExtension = ".zip";
+            selectedExtension = ".xlsx";
         } else {
             return "Invalid download file type.";
         }
@@ -159,48 +158,11 @@ export class DownloadBusiness {
         );
 
         const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid, DatasetVersion);
-        const baseFileName = SanitizeDownloadBaseName(rows[0].filename);
-        const fullDownloadedFileName = `${baseFileName}${selectedExtension}`;
 
-        // Sends the whole folder as a zip for Excel
-        if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
-            if (!fs.existsSync(destinationFolderPath)) {
-                return "Download has not been prepared. Please try again.";
-            }
+        // Sends the prepared file, or the Excel chunks as a zip
+        const plan = BuildDownloadPlan(destinationFolderPath, SanitizeDownloadBaseName(rows[0].filename), selectedExtension);
 
-            // Sends the one workbook directly, or all chunks as a zip
-            const excelFiles = fs.readdirSync(destinationFolderPath).filter((file) => file.toLowerCase().endsWith(".xlsx"));
-
-            if (excelFiles.length === 0) {
-               return "Download has not been prepared. Please try again.";
-            }
-
-            if (excelFiles.length === 1) {
-                return {
-                    isArchive: false,
-                    filePath: path.join(destinationFolderPath, excelFiles[0]),
-                    fileName: `${baseFileName}.xlsx`
-                };
-            }
-
-            return {
-                isArchive: true,
-                folderPath: destinationFolderPath,
-                fileName: fullDownloadedFileName
-            };
-        }
-
-        // Sends the single CSV or Parquet file
-        const filePath = path.join(destinationFolderPath, fullDownloadedFileName);
-        if (!fs.existsSync(filePath)) {
-            return "Download has not been prepared. Please try again.";
-        }
-
-        return {
-            isArchive: false,
-            filePath,
-            fileName: fullDownloadedFileName
-        };
+        return plan ?? "Download has not been prepared. Please try again.";
     }
 
 
@@ -261,25 +223,9 @@ export class DownloadBusiness {
             return "Could not prepare the dataset history for download. Please try again.";
         }
 
-        // Sends the one workbook directly, or all chunks as a zip
-        const excelFiles = fs.readdirSync(folderPath).filter((file) => file.toLowerCase().endsWith(".xlsx"));
+        // Sends the one workbook, or all chunks as a zip
+        const plan = BuildDownloadPlan(folderPath, baseFileName, ".xlsx");
 
-        if (excelFiles.length === 0) {
-            return "Could not prepare the dataset history for download. Please try again.";
-        }
-
-        if (excelFiles.length === 1) {
-            return {
-                isArchive: false,
-                filePath: path.join(folderPath, excelFiles[0]),
-                fileName: `${baseFileName}.xlsx`
-            };
-        }
-
-        return {
-            isArchive: true,
-            folderPath,
-            fileName: `${baseFileName}.zip`
-        };
+        return plan ?? "Could not prepare the dataset history for download. Please try again.";
     }
 }

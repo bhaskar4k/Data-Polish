@@ -247,6 +247,7 @@ export class DatasetBusiness {
                         isActive: row.is_active === TrueFalse.True,
                         autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time),
                         latestVersion: latestVersion ? latestVersion.version : null,
+                        latestVersionLabel: latestVersion ? latestVersion.versionLabel : null,
                         versions
                     };
                 }),
@@ -297,6 +298,7 @@ export class DatasetBusiness {
                     isActive: row.is_active === TrueFalse.True,
                     autoDeletionTime: null,
                     latestVersion: version?.version !== undefined ? Number(version.version) : null,
+                    latestVersionLabel: version?.version !== undefined ? GenerateDatasetVersionLabel(Number(version.version)) : null,
                     versions: []
                 };
             });

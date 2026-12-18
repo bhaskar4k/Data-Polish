@@ -202,7 +202,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
       PreviewDatasetComponent,
       {
-        data: { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), fileName: dataset.fileName, extension: dataset.extension },
+        data: { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), versionLabel: this.SelectedVersion?.text, fileName: dataset.fileName, extension: dataset.extension },
         autoFocus: 'first-tabbable',
         panelClass: 'preview-dataset-dialog',
         maxWidth: '80vw',

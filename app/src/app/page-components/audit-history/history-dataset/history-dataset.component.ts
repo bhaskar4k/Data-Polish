@@ -135,6 +135,7 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
         data: {
           datasetUid: dataset.datasetUid,
           datasetVersion: dataset.latestVersion,
+          versionLabel: dataset.latestVersionLabel,
           fileName: dataset.fileName,
           extension: dataset.extension
         },

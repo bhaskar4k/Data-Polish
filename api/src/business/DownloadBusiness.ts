@@ -98,7 +98,7 @@ export class DownloadBusiness {
             "GenerateDownloadableIngestedDatasetFile",
             {
                 IngestDatasetFilepath: BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion),
-                DestinationFolderpath: BuildDatasetDownloadFolderPath(UserId, dataset.dataset_uid),
+                DestinationFolderpath: BuildDatasetDownloadFolderPath(UserId, dataset.dataset_uid, DatasetVersion),
                 GeneratedFileName: SanitizeDownloadBaseName(dataset.filename),
                 DownloadedFileType: DownloadedFileTypeValue
             },
@@ -154,7 +154,7 @@ export class DownloadBusiness {
             [datasetIdOrError]
         );
 
-        const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid);
+        const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid, DatasetVersion);
         const fullDownloadedFileName = `${SanitizeDownloadBaseName(rows[0].filename)}${selectedExtension}`;
 
         // Sends the whole folder as a zip for Excel

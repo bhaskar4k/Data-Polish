@@ -31,6 +31,23 @@ export const DatasetActionTypeLabel: Record<DatasetActionType, string> = {
     [DatasetActionType.DUPLICATE_HANDLING]: "Duplicate Handling",
 };
 
+// Code of each kind of history event; the app uses it as the badge class, so keep the values in step with the app's styles
+export enum DatasetActionTypeCode {
+    Upload = "upload",
+    Start = "start_code",
+    EndWithSuccess = "end_with_success_code",
+    EndWithFail = "end_with_fail_code",
+    QueueingAnProcess = "queueing_an_process",
+}
+
+// Event code of each DatasetActionType; any type not listed here is QueueingAnProcess
+export const DatasetActionTypeCodeMap: Partial<Record<DatasetActionType, DatasetActionTypeCode>> = {
+    [DatasetActionType.UPLOADING]: DatasetActionTypeCode.Upload,
+    [DatasetActionType.DATASET_PROCESSING_STARTED]: DatasetActionTypeCode.Start,
+    [DatasetActionType.DATASET_PROCESSING_COMPLETED]: DatasetActionTypeCode.EndWithSuccess,
+    [DatasetActionType.DATASET_PROCESSING_FAILED]: DatasetActionTypeCode.EndWithFail,
+};
+
 export enum DatasetProcessingActionType {
     RAW_TO_INGESTION_PROCESSING = "RAW_TO_INGESTION_PROCESSING",
     COLUMN_RENAMING = "COLUMN_RENAMING",

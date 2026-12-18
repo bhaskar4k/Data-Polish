@@ -54,8 +54,7 @@
 
     <div class="app-table-container">
         <div class="app-table-scroll app-scroll-thin">
-            <table mat-table matSort matSortActive="createdOn" matSortDirection="desc" matSortDisableClear
-                class="app-table" [dataSource]="HistoryDataSource">
+            <table mat-table matSort class="app-table" [dataSource]="HistoryDataSource">
 
                 <ng-container matColumnDef="action">
                     <th mat-header-cell *matHeaderCellDef mat-sort-header>Action</th>

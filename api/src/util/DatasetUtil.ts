@@ -1,5 +1,7 @@
+import fs from "fs";
 import path from "path";
 import { Dropdown } from "../entity/CommonEntity";
+import { DatasetDownloadPlan } from "../entity/DatasetEntity";
 import { TrueFalse } from "../enum/CommonEnum";
 import { StatusLabels } from "../enum/FileUploadStatus";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
@@ -76,9 +78,15 @@ export function GenerateDatasetVersionList(DatasetVersions: number[]): Dropdown[
 }
 
 
-/* Returns the temp folder for a user's generated download files of a dataset. */
-export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: string): string {
-    return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "IngestedDataset");
+/* Returns the temp folder for a user's generated download files of one dataset version. */
+export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: string, DatasetVersion: number): string {
+    return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "DATASET", String(DatasetVersion));
+}
+
+
+/* Returns the temp folder for a user's generated download files of one dataset version's history. */
+export function BuildDatasetHistoryDownloadFolderPath(UserId: number, DatasetUid: string): string {
+    return path.join(path.resolve(DOWNLOAD_TEMP_PATH!), String(UserId), String(DatasetUid), "HISTORY");
 }
 
 
@@ -86,6 +94,45 @@ export function BuildDatasetDownloadFolderPath(UserId: number, DatasetUid: strin
 export function SanitizeDownloadBaseName(RawName: string): string {
     const Cleaned = (RawName ?? "").trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
     return Cleaned.length > 0 ? Cleaned : "dataset";
+}
+
+/* Returns the file name (without extension) of a processed version's download, e.g. "Sales - Version - 3". */
+export function BuildProcessedDownloadBaseName(FileName: string, DatasetVersion: number): string {
+    return `${SanitizeDownloadBaseName(FileName)} - ${GenerateDatasetVersionLabel(DatasetVersion)}`;
+}
+
+/* Builds what to send for a download prepared in FolderPath and saved as BaseFileName + Extension.
+For .xlsx it sends the one workbook, or zips the folder when there are several chunks.
+Returns null if the prepared file(s) are missing. */
+export function BuildDownloadPlan(FolderPath: string, BaseFileName: string, Extension: string): DatasetDownloadPlan | null {
+    if (!fs.existsSync(FolderPath)) {
+        return null;
+    }
+
+    // Sends one Excel workbook directly, or all chunks as a zip
+    if (Extension === ".xlsx") {
+        const excelFiles = fs.readdirSync(FolderPath).filter((file) => file.toLowerCase().endsWith(".xlsx"));
+
+        if (excelFiles.length === 0) {
+            return null;
+        }
+
+        if (excelFiles.length === 1) {
+            return { isArchive: false, filePath: path.join(FolderPath, excelFiles[0]), fileName: `${BaseFileName}.xlsx` };
+        }
+
+        return { isArchive: true, folderPath: FolderPath, fileName: `${BaseFileName}.zip` };
+    }
+
+    // Sends the single file of any other type
+    const fileName = `${BaseFileName}${Extension}`;
+    const filePath = path.join(FolderPath, fileName);
+
+    if (!fs.existsSync(filePath)) {
+        return null;
+    }
+
+    return { isArchive: false, filePath, fileName };
 }
 
 /* Builds the WHERE clause for a user's dataset list.

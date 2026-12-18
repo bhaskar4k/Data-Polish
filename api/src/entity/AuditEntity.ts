@@ -15,3 +15,10 @@ export interface DatasetHistoryItem {
     actionMessage: string | null;
     createdOn: Date | string;
 }
+
+// One row of the dataset history Excel download
+export interface DatasetHistoryExportRow {
+    action: string;
+    actionMessage: string;
+    createdOn: string;
+}

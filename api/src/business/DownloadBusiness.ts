@@ -1,10 +1,13 @@
 import fs from "fs";
-import path from "path";
 import { ConnectionPool } from "../data-access-layer/database";
 import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetDetailRow, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
-import { BuildDatasetDownloadFolderPath, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { DatasetHistoryExportRow } from "../entity/AuditEntity";
+import { GenerateExcelPayload } from "../entity/CommonEntity";
+import { BuildDatasetDownloadFolderPath, BuildDatasetHistoryDownloadFolderPath, BuildDownloadPlan, BuildIngestVersionedFilePath, BuildProcessedDownloadBaseName, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { FormatDateTime } from "../util/DateUtil";
 import { CommonBusiness } from "./CommonBusiness";
+import { AuditBusiness } from "./AuditBusiness";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { DownloadedFileType } from "../enum/DownloadedFileType";
 import { RunPython } from "../python-manager/PythonManager";
@@ -98,8 +101,8 @@ export class DownloadBusiness {
             "GenerateDownloadableIngestedDatasetFile",
             {
                 IngestDatasetFilepath: BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion),
-                DestinationFolderpath: BuildDatasetDownloadFolderPath(UserId, dataset.dataset_uid),
-                GeneratedFileName: SanitizeDownloadBaseName(dataset.filename),
+                DestinationFolderpath: BuildDatasetDownloadFolderPath(UserId, dataset.dataset_uid, DatasetVersion),
+                GeneratedFileName: BuildProcessedDownloadBaseName(dataset.filename, DatasetVersion),
                 DownloadedFileType: DownloadedFileTypeValue
             },
             PythonProcessingTimeoutMs
@@ -131,14 +134,14 @@ export class DownloadBusiness {
             return "Dataset version is not processed yet.";
         }
 
-        // Picks the extension of the chosen file type; Excel has none since it is zipped
+        // Picks the extension of the chosen file type
         let selectedExtension: string;
         if (DownloadedFileTypeValue === DownloadedFileType.CSV) {
             selectedExtension = ".csv";
         } else if (DownloadedFileTypeValue === DownloadedFileType.Parquet) {
             selectedExtension = ".parquet";
         } else if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
-            selectedExtension = ".zip";
+            selectedExtension = ".xlsx";
         } else {
             return "Invalid download file type.";
         }
@@ -154,32 +157,75 @@ export class DownloadBusiness {
             [datasetIdOrError]
         );
 
-        const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid);
-        const fullDownloadedFileName = `${SanitizeDownloadBaseName(rows[0].filename)}${selectedExtension}`;
+        const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid, DatasetVersion);
 
-        // Sends the whole folder as a zip for Excel
-        if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
-            if (!fs.existsSync(destinationFolderPath)) {
-                return "Download has not been prepared. Please try again.";
-            }
+        // Sends the prepared file, or the Excel chunks as a zip
+        const plan = BuildDownloadPlan(destinationFolderPath, BuildProcessedDownloadBaseName(rows[0].filename, DatasetVersion), selectedExtension);
 
-            return {
-                isArchive: true,
-                folderPath: destinationFolderPath,
-                fileName: fullDownloadedFileName
-            };
+        return plan ?? "Download has not been prepared. Please try again.";
+    }
+
+
+    /* Generates an Excel file of a dataset's history through Python and returns what to send:
+    the single .xlsx file, or a zip when the history spans several Excel chunks. Returns an error message on failure. */
+    static async PrepareDatasetHistoryDownload(UserId: number, DatasetUid: string): Promise<DatasetDownloadPlan | string> {
+        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(DatasetUid, UserId, Status.Active);
+        if (typeof datasetIdOrError === "string") {
+            return datasetIdOrError;
         }
 
-        // Sends the single CSV or Parquet file
-        const filePath = path.join(destinationFolderPath, fullDownloadedFileName);
-        if (!fs.existsSync(filePath)) {
-            return "Download has not been prepared. Please try again.";
+        const history = await AuditBusiness.GetDatasetHistory(UserId, DatasetUid);
+        if (typeof history === "string") {
+            return history;
         }
 
-        return {
-            isArchive: false,
-            filePath,
-            fileName: fullDownloadedFileName
+        if (history.length === 0) {
+            return "This dataset has no history to download.";
+        }
+
+        const pool = await ConnectionPool;
+
+        // Reads the dataset's name for the file name
+        const [rows] = await pool.query<DatasetDetailRow[]>(
+            `SELECT id, dataset_uid, filename
+             FROM T_DATASET
+             WHERE id = ?
+             LIMIT 1`,
+            [datasetIdOrError]
+        );
+
+        const baseFileName = `${SanitizeDownloadBaseName(rows[0].filename)} - History`;
+        const folderPath = BuildDatasetHistoryDownloadFolderPath(UserId, DatasetUid);
+
+        // Builds the rows and their Excel headers, one column per row property
+        const generatedRows: DatasetHistoryExportRow[] = history.map((item) => ({
+            action: item.action,
+            actionMessage: item.actionMessage ?? "",
+            createdOn: FormatDateTime(item.createdOn)
+        }));
+
+        const payload: GenerateExcelPayload = {
+            GeneratedColumnInfo: [
+                { dataframe_column_name: "action", renamed_column_name: "Action" },
+                { dataframe_column_name: "actionMessage", renamed_column_name: "Details" },
+                { dataframe_column_name: "createdOn", renamed_column_name: "Date" }
+            ],
+            GeneratedRowInfo: generatedRows,
+            GeneratedFolderPath: folderPath,
+            GeneratedFileName: baseFileName
         };
+
+        // Asks Python to write the Excel file(s) into the history download folder
+        const response = await RunPython<boolean>("GenerateDownloadableExcelFile", { ...payload }, PythonProcessingTimeoutMs);
+
+        if (!response.success || response.data !== true) {
+            await Logger.Error("PrepareDatasetHistoryDownload Python Error", new Error(response.message), UserId);
+            return "Could not prepare the dataset history for download. Please try again.";
+        }
+
+        // Sends the one workbook, or all chunks as a zip
+        const plan = BuildDownloadPlan(folderPath, baseFileName, ".xlsx");
+
+        return plan ?? "Could not prepare the dataset history for download. Please try again.";
     }
 }

@@ -250,6 +250,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
         data: {
           datasetUid: this.SelectedDataset.datasetUid,
           datasetVersion: Number(this.SelectedVersion.id),
+          versionLabel: this.SelectedVersion.text,
           fileName: this.SelectedDataset.fileName,
           extension: this.SelectedDataset.extension
         },

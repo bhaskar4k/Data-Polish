@@ -202,7 +202,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
       PreviewDatasetComponent,
       {
-        data: { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), fileName: dataset.fileName, extension: dataset.extension },
+        data: { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), versionLabel: this.SelectedVersion?.text, fileName: dataset.fileName, extension: dataset.extension },
         autoFocus: 'first-tabbable',
         panelClass: 'preview-dataset-dialog',
         maxWidth: '80vw',
@@ -225,7 +225,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     }
 
     this.downloadService.DownloadDataset(
-      { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), isProcessed: dataset.isProcessed, fileName: dataset.fileName, extension: dataset.extension },
+      { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), versionLabel: this.SelectedVersion?.text, isProcessed: dataset.isProcessed, fileName: dataset.fileName, extension: dataset.extension },
       () => {
         this.Downloading = true;
         this.MatProgressBar = true;

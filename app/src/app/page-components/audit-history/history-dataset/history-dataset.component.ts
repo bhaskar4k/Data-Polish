@@ -6,8 +6,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 import { AuditService } from '../../../services/audit.service';
+import { DownloadService } from '../../../services/download.service';
 import { DatasetItem } from '../../../models/dataset.model';
 import { DatasetHistoryItem } from '../../../models/audit.model';
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
@@ -55,13 +56,16 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   SearchText = '';
   FirstActivity: string | null = null;
   LastActivity: string | null = null;
+  DownloadingHistory = false;
 
   private readonly search$ = new Subject<string>();
   private historySubscription?: Subscription;
   private searchSubscription?: Subscription;
+  private downloadSubscription?: Subscription;
 
   constructor(
     private auditService: AuditService,
+    private downloadService: DownloadService,
     private dialog: MatDialog,
     @Inject(LOCALE_ID) private locale: string
   ) {
@@ -98,6 +102,7 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.historySubscription?.unsubscribe();
     this.searchSubscription?.unsubscribe();
+    this.downloadSubscription?.unsubscribe();
   }
 
   OnDatasetChange(dataset: DatasetItem | null): void {
@@ -135,6 +140,7 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
         data: {
           datasetUid: dataset.datasetUid,
           datasetVersion: dataset.latestVersion,
+          versionLabel: dataset.latestVersionLabel,
           fileName: dataset.fileName,
           extension: dataset.extension
         },
@@ -145,6 +151,30 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
         minWidth: 'min(560px, 90vw)'
       }
     );
+  }
+
+  // The history must be loaded and have at least one event to download.
+  get CanDownloadHistory(): boolean {
+    return !!this.SelectedDataset && this.IsHistoryPulledFromDb && this.HistoryDataSource.data.length > 0;
+  }
+
+  // Downloads the selected dataset's whole history as Excel.
+  OnDownloadHistory(): void {
+    const dataset = this.SelectedDataset;
+    if (!dataset || !this.CanDownloadHistory || this.DownloadingHistory) {
+      return;
+    }
+
+    this.DownloadingHistory = true;
+    this.MatProgressBar = true;
+
+    this.downloadSubscription = this.downloadService
+      .DownloadDatasetHistory(dataset.datasetUid, `${dataset.fileName} - History.xlsx`)
+      .pipe(finalize(() => {
+        this.DownloadingHistory = false;
+        this.MatProgressBar = false;
+      }))
+      .subscribe();
   }
 
   // Clears the selection and reloads the dataset list.

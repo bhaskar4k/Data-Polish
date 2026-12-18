@@ -12,10 +12,18 @@
         <div class="app-page-actions">
             @if (CanPreview) {
             <button type="button" class="app-icon-button text-primary"
-                [matTooltip]="'Preview top N rows of Version - ' + SelectedDataset?.latestVersion + ' (latest version)'"
+                [matTooltip]="'Preview top N rows of ' + SelectedDataset?.latestVersionLabel + ' (latest version)'"
                 matTooltipPosition="above" aria-label="Preview dataset" [disabled]="MatProgressBar"
                 (click)="OnPreview()">
                 <i class="bi bi-eye-fill"></i>
+            </button>
+            }
+
+            @if (CanDownloadHistory) {
+            <button type="button" class="app-icon-button text-info" matTooltip="Download history as Excel"
+                matTooltipPosition="above" aria-label="Download history"
+                [disabled]="MatProgressBar || DownloadingHistory" (click)="OnDownloadHistory()">
+                <i class="bi bi-cloud-arrow-down-fill"></i>
             </button>
             }
 

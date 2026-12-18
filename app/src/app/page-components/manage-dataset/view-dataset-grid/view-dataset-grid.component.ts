@@ -176,7 +176,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     }
 
     this.downloadService.DownloadDataset(
-      { datasetUid: row.datasetUid, datasetVersion: version.version, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
+      { datasetUid: row.datasetUid, datasetVersion: version.version, versionLabel: version.versionLabel, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
       () => {
         this.DownloadingVersionKeys.add(downloadKey);
         this.MatProgressBar = true;
@@ -192,7 +192,7 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
       PreviewDatasetComponent,
       {
-        data: { datasetUid: row.datasetUid, datasetVersion: version.version, fileName: row.fileName, extension: row.extension },
+        data: { datasetUid: row.datasetUid, datasetVersion: version.version, versionLabel: version.versionLabel, fileName: row.fileName, extension: row.extension },
         autoFocus: 'first-tabbable',
         panelClass: 'preview-dataset-dialog',
         maxWidth: '80vw',

@@ -43,8 +43,8 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
 
   readonly DateFormat = DateFormat;
   readonly DisplayedColumns = ['action', 'actionMessage', 'createdOn'];
-  readonly PageSizeOptions = [10, 25, 50, 100];
-  readonly PageSize = 10;
+  readonly PageSizeOptions = [5, 15, 25, 50, 100];
+  readonly PageSize = 5;
   readonly SearchDebounceMs = 200;
 
   MatProgressBar = false;

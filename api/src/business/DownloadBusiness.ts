@@ -159,12 +159,28 @@ export class DownloadBusiness {
         );
 
         const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid, DatasetVersion);
-        const fullDownloadedFileName = `${SanitizeDownloadBaseName(rows[0].filename)}${selectedExtension}`;
+        const baseFileName = SanitizeDownloadBaseName(rows[0].filename);
+        const fullDownloadedFileName = `${baseFileName}${selectedExtension}`;
 
         // Sends the whole folder as a zip for Excel
         if (DownloadedFileTypeValue === DownloadedFileType.Excel) {
             if (!fs.existsSync(destinationFolderPath)) {
                 return "Download has not been prepared. Please try again.";
+            }
+
+            // Sends the one workbook directly, or all chunks as a zip
+            const excelFiles = fs.readdirSync(destinationFolderPath).filter((file) => file.toLowerCase().endsWith(".xlsx"));
+
+            if (excelFiles.length === 0) {
+               return "Download has not been prepared. Please try again.";
+            }
+
+            if (excelFiles.length === 1) {
+                return {
+                    isArchive: false,
+                    filePath: path.join(destinationFolderPath, excelFiles[0]),
+                    fileName: `${baseFileName}.xlsx`
+                };
             }
 
             return {
@@ -195,7 +211,7 @@ export class DownloadBusiness {
         if (typeof datasetIdOrError === "string") {
             return datasetIdOrError;
         }
-        
+
         const history = await AuditBusiness.GetDatasetHistory(UserId, DatasetUid);
         if (typeof history === "string") {
             return history;

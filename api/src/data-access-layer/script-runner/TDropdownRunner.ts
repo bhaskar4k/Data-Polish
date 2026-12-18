@@ -2,11 +2,11 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ConnectionPool } from "../database";
 
-/* Runs T_DATASET_COLUMN_HISTORY.sql to create the T_DATASET_COLUMN_HISTORY table. */
-export async function ExecuteTDatasetColumnHistoryScript(): Promise<void> {
+/* Runs T_DROPDOWN.sql to create the T_DROPDOWN table. */
+export async function ExecuteTDropdownScript(): Promise<void> {
     const sqlFilePath = resolve(
         process.cwd(),
-        "src/data-access-layer/scripts/T_DATASET_COLUMN_HISTORY.sql"
+        "src/data-access-layer/scripts/T_DROPDOWN.sql"
     );
 
     const sql = await readFile(sqlFilePath, "utf-8");
@@ -14,5 +14,5 @@ export async function ExecuteTDatasetColumnHistoryScript(): Promise<void> {
 
     await pool.query(sql);
 
-    console.log("✅ T_DATASET_COLUMN_HISTORY Table Initialized Successfully.");
+    console.log("✅ T_DROPDOWN Table Initialized Successfully.");
 }

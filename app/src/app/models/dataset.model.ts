@@ -11,6 +11,7 @@ export interface DatasetItem {
     modifiedOn: string | null;
     isActive: boolean;
     autoDeletionTime: number | null;
+    latestVersion: number | null;
     versions: DatasetVersionDetail[];
 }
 

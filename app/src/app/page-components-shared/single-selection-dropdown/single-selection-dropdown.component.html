@@ -16,7 +16,10 @@
 
         <mat-option *ngFor="let opt of options" [value]="opt.id" [disabled]="!!opt.disabled"
             [style.display]="isVisible(opt) ? '' : 'none'">
-            {{ opt.text }}
+            <span class="single-select-option-text" [matTooltip]="opt.hoverText ?? ''"
+                [matTooltipDisabled]="!opt.hoverText" matTooltipPosition="right" matTooltipShowDelay="300">
+                {{ opt.text }}
+            </span>
         </mat-option>
 
         <mat-option *ngIf="options.length === 0" disabled class="single-select-empty">

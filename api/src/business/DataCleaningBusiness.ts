@@ -1,18 +1,19 @@
 import { ConnectionPool } from "../data-access-layer/database";
 import {
     MissingValueReplacementStrategyItem,
-    MissingValueReplacementStrategyRow,
     HandleMissingValueRequest,
     MissingValueHandlingQueuePayload,
-    DatasetUidRow,
-    ColumnByIdRow,
-    StrategyByIdRow
+    ColumnByIdRow
 } from "../entity/DataCleaningEntity";
+import { DropdownRow } from "../entity/CommonEntity";
 import { DataType, NUMERIC_TYPES, ORDERED_TYPES, ANY_SCALAR_TYPES } from "../enum/DataType";
-import { MissingValueReplacementStrategy } from "../enum/MissingValueReplacementStrategyEnum";
+import { DropdownTypeMaster, MissingValueReplacementStrategy } from "../enum/DropdownEnum";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
+import { DatasetActionType } from "../enum/DatasetActionType";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
+import { DatasetBusiness } from "./DatasetBusiness";
+import { GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
 
 const MissingValueHandlingQueue = process.env.RABBITMQ_MISSING_VALUE_HANDLING_QUEUE_NAME || "MISSING_VALUE_HANDLING";
@@ -30,41 +31,31 @@ const ALLOWED_DATATYPES_BY_STRATEGY: Record<MissingValueReplacementStrategy, Dat
 };
 
 export class DataCleaningBusiness {
-    /* Returns the active missing-value replacement strategies,
+    /* Returns the active missing-value replacement strategies from T_DROPDOWN,
     each with the column data types it can be applied to. */
     static async DoGetMissingValueReplacementStrategies(): Promise<MissingValueReplacementStrategyItem[]> {
-        const pool = await ConnectionPool;
+        const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.MissingValueReplacement);
 
-        const [rows] = await pool.query<MissingValueReplacementStrategyRow[]>(`
-            SELECT id,
-                   replacement_strategy_name,
-                   replacment_strategy_enum,
-                   replacment_strategy_description,
-                   is_active
-            FROM t_missing_value_replacement_strategy_master
-            WHERE is_active = 1
-            ORDER BY id ASC
-        `);
-
-        return rows.map(row => {
-            const key = row.replacment_strategy_enum as MissingValueReplacementStrategy;
+        // Maps each dropdown value to a strategy item; the dropdown id is the strategy enum
+        return strategies.map(strategy => {
+            const key = String(strategy.id) as MissingValueReplacementStrategy;
             return {
-                id: row.id,
-                replacementStrategyName: row.replacement_strategy_name,
-                replacmentStrategyEnum: row.replacment_strategy_enum,
-                replacmentStrategyDescription: row.replacment_strategy_description,
-                isActive: row.is_active,
+                replacementStrategyName: strategy.text,
+                replacmentStrategyEnum: key,
+                replacmentStrategyDescription: strategy.hoverText ?? "",
                 allowedDatatypeToBePerformedOn: ALLOWED_DATATYPES_BY_STRATEGY[key] ?? []
             };
         });
     }
 
-    /* Validates a missing-value handling request and queues it for the worker.
-    Marks the dataset IN_QUEUE. Returns an error message, or null on success. */
+    /* Handles a column's missing values by creating the next version of the dataset from the given version.
+    Inserts the new version IN_QUEUE and sends the job to the missing-value handling queue.
+    Returns an error message, or null on success. */
     static async DoHandleMissingValue(UserId: number, Request: HandleMissingValueRequest): Promise<string | null> {
         const datasetUid = (Request?.datasetUid ?? "").trim();
+        const datasetVersion = Number(Request?.datasetVersion);
         const columnId = Number(Request?.columnId);
-        const strategyId = Number(Request?.strategyId);
+        const strategyEnumRaw = (Request?.strategyEnum ?? "").trim();
         const constantValueRaw = Request?.constantValue ?? null;
 
         const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(datasetUid, UserId, Status.Active);
@@ -72,76 +63,68 @@ export class DataCleaningBusiness {
             return datasetIdOrError;
         }
 
+        const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, datasetVersion, UserId, Status.Active);
+        if (typeof sourceVersion === "string") {
+            return sourceVersion;
+        }
+
         if (!Number.isFinite(columnId) || columnId <= 0) {
             return "A valid column is required.";
         }
 
-        if (!Number.isFinite(strategyId) || strategyId <= 0) {
+        if (strategyEnumRaw === "") {
             return "A valid replacement strategy is required.";
         }
 
+        const datasetId = datasetIdOrError;
         const pool = await ConnectionPool;
 
-        // Checks the dataset is processed and not already queued
-        const [datasetRows] = await pool.query<DatasetUidRow[]>(
-            `SELECT id, dataset_uid, created_by, is_processed, processing_status
-             FROM T_DATASET
-             WHERE dataset_uid = ?
-             LIMIT 1`,
-            [datasetUid]
-        );
-
-        const dataset = datasetRows[0];
-
-        if (dataset.is_processed !== TrueFalse.True) {
-            return "Dataset has not been processed yet.";
+        // Checks the source version is processed
+        if (sourceVersion.is_processed !== TrueFalse.True) {
+            return "Dataset version is not processed yet.";
         }
 
-        if (dataset.processing_status === DatasetProcessingStatus.IN_QUEUE
-            || dataset.processing_status === DatasetProcessingStatus.PROCESSING) {
-            return "Dataset is already queued or being processed.";
-        }
-
-        // Checks the column exists and is nullable
+        // Checks the column exists in the source version and is nullable
         const [columnRows] = await pool.query<ColumnByIdRow[]>(
             `SELECT id, dataset_id, column_name, type, nullable
              FROM T_COLUMN
-             WHERE id = ? AND dataset_id = ?
+             WHERE id = ? AND dataset_id = ? AND dataset_version_id = ?
              LIMIT 1`,
-            [columnId, dataset.id]
+            [columnId, datasetId, sourceVersion.id]
         );
 
         if (columnRows.length === 0) {
-            return "Column not found for this dataset.";
+            return "Column not found for this dataset version.";
         }
 
         const column = columnRows[0];
 
         if (column.nullable !== TrueFalse.True) {
-            return "Column is not nullable; nothing to clean.";
+            return "Column is not nullable. Nothing to clean.";
         }
 
-        // Checks the strategy is active and fits the column's data type
-        const [strategyRows] = await pool.query<StrategyByIdRow[]>(
-            `SELECT id, replacment_strategy_enum, is_active
-             FROM t_missing_value_replacement_strategy_master
-             WHERE id = ?
+        // Checks the strategy is an active T_DROPDOWN value and fits the column's data type
+        const [strategyRows] = await pool.query<DropdownRow[]>(
+            `SELECT dropdown_enum, dropdown_name
+             FROM T_DROPDOWN
+             WHERE dropdown_type = ? AND dropdown_enum = ? AND is_active = ?
              LIMIT 1`,
-            [strategyId]
+            [DropdownTypeMaster.MissingValueReplacement, strategyEnumRaw, Status.Active]
         );
 
-        if (strategyRows.length === 0 || strategyRows[0].is_active !== TrueFalse.True) {
+        if (strategyRows.length === 0) {
             return "Replacement strategy not found or inactive.";
         }
 
-        const strategyEnum = strategyRows[0].replacment_strategy_enum as MissingValueReplacementStrategy;
+        const strategyEnum = strategyEnumRaw as MissingValueReplacementStrategy;
+        const strategyName = strategyRows[0].dropdown_name;
         const allowed = ALLOWED_DATATYPES_BY_STRATEGY[strategyEnum] ?? [];
 
         if (!allowed.includes(column.type as DataType)) {
             return "The selected strategy is not applicable to this column's data type.";
         }
 
-        // Constant strategy needs a non-empty value
+        // Checks the Constant strategy has a non-empty value
         let constantValue: string | null = null;
 
         if (strategyEnum === MissingValueReplacementStrategy.Constant) {
@@ -152,14 +135,53 @@ export class DataCleaningBusiness {
             }
         }
 
-        // Sends the job to RabbitMQ
+        // Takes the next version from the version counter
+        const newVersion = await DatasetBusiness.GetNextDatasetVersion(pool, datasetId, UserId);
+
+        const connection = await pool.getConnection();
+        try {
+            await connection.beginTransaction();
+
+            // Inserts the next version IN_QUEUE, superseding the source version
+            await connection.execute(
+                `INSERT INTO T_DATASET_VERSION
+                    (dataset_id, version, supersedes_id, is_processed, processing_status, created_by)
+                 SELECT dataset_id, ?, id, ?, ?, ?
+                 FROM T_DATASET_VERSION
+                 WHERE id = ?`,
+                [newVersion, TrueFalse.False, DatasetProcessingStatus.IN_QUEUE, UserId, sourceVersion.id]
+            );
+
+            await connection.execute(
+                `UPDATE T_DATASET SET modified_on = NOW(3) WHERE id = ?`,
+                [datasetId]
+            );
+
+            await DatasetBusiness.InsertIntoDatasetHistory(
+                connection,
+                datasetId,
+                DatasetActionType.MISSING_VALUE_HANDLING,
+                `Queued filling missing values of column [${column.column_name}] with [${strategyName}]${constantValue !== null ? ` (value: "${constantValue}")` : ""} from ${GenerateDatasetVersionLabel(datasetVersion)} as ${GenerateDatasetVersionLabel(newVersion)}.`
+            );
+
+            await connection.commit();
+        } catch (error) {
+            try { await connection.rollback(); } catch { /* ignore */ }
+            throw error;
+        } finally {
+            connection.release();
+        }
+
+        // Sends the job to the missing-value handling queue
         const payload: MissingValueHandlingQueuePayload = {
-            datasetId: Number(dataset.id),
-            datasetUid: dataset.dataset_uid,
-            columnId: Number(column.id),
+            datasetId,
+            datasetUid,
+            datasetVersion: newVersion,
+            sourceDatasetVersion: datasetVersion,
+            columnId,
             columnName: column.column_name,
             columnType: column.type,
-            strategyEnum: strategyEnum,
+            strategyEnum,
             constantValue
         };
 
@@ -169,18 +191,6 @@ export class DataCleaningBusiness {
             MissingValueHandlingQueue,
             Buffer.from(JSON.stringify(payload)),
             { persistent: true, contentType: "application/json" }
-        );
-
-        // Marks the dataset IN_QUEUE and clears timings from the previous run
-        await pool.execute(
-            `UPDATE T_DATASET
-             SET is_processed = ?,
-                 processing_status = ?,
-                 processing_initiated_on = NULL,
-                 processing_completed_on = NULL,
-                 processing_time = NULL
-             WHERE id = ?`,
-            [TrueFalse.False, DatasetProcessingStatus.IN_QUEUE, dataset.id]
         );
 
         return null;

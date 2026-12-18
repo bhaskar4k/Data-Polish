@@ -1,5 +1,5 @@
-// Mirrors api/src/enum/DownloadedFileType.ts and the DownloadedFileType enum used in
-// data-polish-py's download writer. The numeric values are the contract across all three layers;
+// Mirrors api/src/enum/DownloadedFileType.ts and data-polish-py's enums/downloaded_file_type.py.
+// The numeric values are the contract across all three layers;
 // never renumber, only add.
 export enum DownloadedFileType {
     Excel = 1,

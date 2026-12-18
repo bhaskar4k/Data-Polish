@@ -14,11 +14,8 @@ import { ViewDeletedDatasetGridComponent } from './page-components/manage-datase
 import { ProcessingBaseComponent } from './page-components/processing/processing-base/processing-base.component';
 import { HandleMissingValueComponent } from './page-components/data-cleaning/handle-missing-value/handle-missing-value.component';
 import { HandleDuplicateValueComponent } from './page-components/data-cleaning/handle-duplicate-value/handle-duplicate-value.component';
-import { HistoryMissingValueHandlingComponent } from './page-components/audit-history/dataset-column/history-missing-value-handling/history-missing-value-handling.component';
-import { HistoryDuplicateHandlingComponent } from './page-components/audit-history/dataset-column/history-duplicate-handling/history-duplicate-handling.component';
 import { StorageControlComponent } from './page-components/storage-control/storage-control.component';
 import { MyProfileComponent } from './page-components/my-profile/my-profile.component';
-import { HistoryTransformationComponent } from './page-components/audit-history/dataset-column/history-transformation/history-transformation.component';
 import { HistoryDatasetComponent } from './page-components/audit-history/history-dataset/history-dataset.component';
 import { TransformationComponent } from './page-components/data-cleaning/transformation/transformation.component';
 
@@ -54,10 +51,6 @@ export const routes: Routes = [
           { path: 'processing', component: ProcessingBaseComponent },
 
           { path: 'audit-history/dataset', component: HistoryDatasetComponent },
-
-          { path: 'audit-history/dataset-column/missing-value-handling', component: HistoryMissingValueHandlingComponent },
-          { path: 'audit-history/dataset-column/duplicate-handling', component: HistoryDuplicateHandlingComponent },
-          { path: 'audit-history/dataset-column/transformation', component: HistoryTransformationComponent },
 
           { path: 'storage-control', component: StorageControlComponent },
           { path: 'my-profile', component: MyProfileComponent },

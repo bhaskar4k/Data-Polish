@@ -96,6 +96,11 @@ export function SanitizeDownloadBaseName(RawName: string): string {
     return Cleaned.length > 0 ? Cleaned : "dataset";
 }
 
+/* Returns the file name (without extension) of a processed version's download, e.g. "Sales - Version - 3". */
+export function BuildProcessedDownloadBaseName(FileName: string, DatasetVersion: number): string {
+    return `${SanitizeDownloadBaseName(FileName)} - ${GenerateDatasetVersionLabel(DatasetVersion)}`;
+}
+
 /* Builds what to send for a download prepared in FolderPath and saved as BaseFileName + Extension.
 For .xlsx it sends the one workbook, or zips the folder when there are several chunks.
 Returns null if the prepared file(s) are missing. */

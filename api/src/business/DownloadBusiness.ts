@@ -4,7 +4,7 @@ import { FileUploadStatus } from "../enum/FileUploadStatus";
 import { DatasetDetailRow, DatasetDownloadPlan, DatasetRawDownloadPlan } from "../entity/DatasetEntity";
 import { DatasetHistoryExportRow } from "../entity/AuditEntity";
 import { GenerateExcelPayload } from "../entity/CommonEntity";
-import { BuildDatasetDownloadFolderPath, BuildDatasetHistoryDownloadFolderPath, BuildDownloadPlan, BuildIngestVersionedFilePath, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
+import { BuildDatasetDownloadFolderPath, BuildDatasetHistoryDownloadFolderPath, BuildDownloadPlan, BuildIngestVersionedFilePath, BuildProcessedDownloadBaseName, BuildRawFilePath, SanitizeDownloadBaseName } from "../util/DatasetUtil";
 import { FormatDateTime } from "../util/DateUtil";
 import { CommonBusiness } from "./CommonBusiness";
 import { AuditBusiness } from "./AuditBusiness";
@@ -102,7 +102,7 @@ export class DownloadBusiness {
             {
                 IngestDatasetFilepath: BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion),
                 DestinationFolderpath: BuildDatasetDownloadFolderPath(UserId, dataset.dataset_uid, DatasetVersion),
-                GeneratedFileName: SanitizeDownloadBaseName(dataset.filename),
+                GeneratedFileName: BuildProcessedDownloadBaseName(dataset.filename, DatasetVersion),
                 DownloadedFileType: DownloadedFileTypeValue
             },
             PythonProcessingTimeoutMs
@@ -160,7 +160,7 @@ export class DownloadBusiness {
         const destinationFolderPath = BuildDatasetDownloadFolderPath(UserId, DatasetUid, DatasetVersion);
 
         // Sends the prepared file, or the Excel chunks as a zip
-        const plan = BuildDownloadPlan(destinationFolderPath, SanitizeDownloadBaseName(rows[0].filename), selectedExtension);
+        const plan = BuildDownloadPlan(destinationFolderPath, BuildProcessedDownloadBaseName(rows[0].filename, DatasetVersion), selectedExtension);
 
         return plan ?? "Download has not been prepared. Please try again.";
     }

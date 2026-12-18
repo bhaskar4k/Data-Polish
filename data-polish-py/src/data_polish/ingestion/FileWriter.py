@@ -30,6 +30,15 @@ def SaveLazyFrameAsParquet(Lazy, TargetPath: str) -> None:
     Lazy.sink_parquet(TargetPath)
 
 
+def SaveLazyFrameAsCsv(Lazy, TargetPath: str) -> None:
+    """Streams a polars LazyFrame to TargetPath as CSV, creating the parent directory.
+
+    sink_csv writes one batch at a time, so memory stays flat for very large datasets.
+    """
+    os.makedirs(os.path.dirname(TargetPath) or ".", exist_ok=True)
+    Lazy.sink_csv(TargetPath)
+
+
 def ResetFolder(DestinationFolderpath: str) -> None:
     """Empties DestinationFolderpath (creating it if missing) so old files cannot leak into new output."""
     if os.path.isdir(DestinationFolderpath):

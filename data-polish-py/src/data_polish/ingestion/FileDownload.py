@@ -10,7 +10,7 @@ never leaks into the current one.
 import os
 
 from .DataReader import GetExtension, IsSupported, ReadFileAsPolarsLazyFrame, SupportedExtensions
-from .FileWriter import ResetFolder
+from .FileWriter import ResetFolder, SaveLazyFrameAsCsv, SaveLazyFrameAsParquet
 from ..dto import BaseDto, ErrorDto, SuccessDto
 from ..enums import HttpStatusCode
 # Imported as FileType because the exposed function's parameter is named DownloadedFileType
@@ -59,12 +59,11 @@ def GenerateDownloadableIngestedDatasetFile(
 
         if DownloadedFileType == FileType.CSV:
             FileName = f"{GeneratedFileName}.csv"
-            # sink_csv streams one row group at a time, which keeps memory flat for very large datasets.
-            Lazy.sink_csv(os.path.join(DestinationFolderpath, FileName))
+            SaveLazyFrameAsCsv(Lazy, os.path.join(DestinationFolderpath, FileName))
 
         elif DownloadedFileType == FileType.Parquet:
             FileName = f"{GeneratedFileName}.parquet"
-            Lazy.sink_parquet(os.path.join(DestinationFolderpath, FileName))
+            SaveLazyFrameAsParquet(Lazy, os.path.join(DestinationFolderpath, FileName))
 
         elif DownloadedFileType == FileType.Excel:
             WriteExcelChunks(Lazy, DestinationFolderpath, GeneratedFileName)

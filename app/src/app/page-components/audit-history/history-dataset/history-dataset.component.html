@@ -19,6 +19,14 @@
             </button>
             }
 
+            @if (CanDownloadHistory) {
+            <button type="button" class="app-icon-button text-info" matTooltip="Download history as Excel"
+                matTooltipPosition="above" aria-label="Download history"
+                [disabled]="MatProgressBar || DownloadingHistory" (click)="OnDownloadHistory()">
+                <i class="bi bi-cloud-arrow-down-fill"></i>
+            </button>
+            }
+
             <button type="button" class="app-icon-button" matTooltip="Refresh" matTooltipPosition="above"
                 [disabled]="MatProgressBar" (click)="OnRefresh()">
                 <i class="bi bi-arrow-clockwise" [class.spin]="MatProgressBar"></i>

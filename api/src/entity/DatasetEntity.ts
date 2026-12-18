@@ -29,6 +29,7 @@ export interface DatasetItem {
     modifiedOn: Date | null;
     isActive: boolean;
     autoDeletionTime: number | null;
+    latestVersion: number | null;
     versions: DatasetVersionDetail[];
 }
 
@@ -74,6 +75,7 @@ export interface DatasetOwnerIdRow extends RowDataPacket {
 export interface DatasetVersionRow extends RowDataPacket {
     id: number;
     dataset_id: number;
+    version?: number;
     is_processed: number;
     processing_status: number;
     processing_completed_on: Date | null;

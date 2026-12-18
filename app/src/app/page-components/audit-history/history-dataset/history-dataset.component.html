@@ -10,6 +10,15 @@
         </h4>
 
         <div class="app-page-actions">
+            @if (CanPreview) {
+            <button type="button" class="app-icon-button text-primary"
+                [matTooltip]="'Preview top N rows of Version - ' + SelectedDataset?.latestVersion + ' (latest version)'"
+                matTooltipPosition="above" aria-label="Preview dataset" [disabled]="MatProgressBar"
+                (click)="OnPreview()">
+                <i class="bi bi-eye-fill"></i>
+            </button>
+            }
+
             <button type="button" class="app-icon-button" matTooltip="Refresh" matTooltipPosition="above"
                 [disabled]="MatProgressBar" (click)="OnRefresh()">
                 <i class="bi bi-arrow-clockwise" [class.spin]="MatProgressBar"></i>

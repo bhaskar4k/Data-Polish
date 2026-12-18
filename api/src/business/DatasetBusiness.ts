@@ -111,7 +111,7 @@ export class DatasetBusiness {
 
         // Reads each dataset's highest version row
         const [versionRows] = await pool.query<DatasetVersionRow[]>(
-            `SELECT dataset_id, is_processed, processing_status, processing_completed_on
+            `SELECT dataset_id, version, is_processed, processing_status, processing_completed_on
              FROM T_DATASET_VERSION
              WHERE dataset_id IN (?) AND is_active = ?
                AND (dataset_id, version) IN (
@@ -246,6 +246,7 @@ export class DatasetBusiness {
                         modifiedOn: row.modified_on,
                         isActive: row.is_active === TrueFalse.True,
                         autoDeletionTime: row.auto_deletion_time === null ? null : Number(row.auto_deletion_time),
+                        latestVersion: latestVersion ? latestVersion.version : null,
                         versions
                     };
                 }),
@@ -295,6 +296,7 @@ export class DatasetBusiness {
                     modifiedOn: row.modified_on,
                     isActive: row.is_active === TrueFalse.True,
                     autoDeletionTime: null,
+                    latestVersion: version?.version !== undefined ? Number(version.version) : null,
                     versions: []
                 };
             });

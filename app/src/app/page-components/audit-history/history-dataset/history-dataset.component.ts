@@ -10,6 +10,7 @@ import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs'
 import { AuditService } from '../../../services/audit.service';
 import { DatasetItem } from '../../../models/dataset.model';
 import { DatasetHistoryItem } from '../../../models/audit.model';
+import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
 import { DatasetSelectionComponent } from '../../../page-components-shared/dataset-selection/dataset-selection.component';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
@@ -111,6 +112,39 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   OnSearch(text: string): void {
     this.SearchText = text;
     this.search$.next(text);
+  }
+
+  // The latest version must exist and be processed (isProcessed comes from the latest version).
+  get CanPreview(): boolean {
+    return !!this.SelectedDataset
+      && this.SelectedDataset.isActive
+      && this.SelectedDataset.isProcessed
+      && this.SelectedDataset.latestVersion !== null;
+  }
+
+  // Opens the preview of the selected dataset's latest version.
+  OnPreview(): void {
+    const dataset = this.SelectedDataset;
+    if (!dataset || dataset.latestVersion === null || !this.CanPreview || this.MatProgressBar) {
+      return;
+    }
+
+    this.dialog.open<PreviewDatasetComponent, PreviewDatasetDialogData>(
+      PreviewDatasetComponent,
+      {
+        data: {
+          datasetUid: dataset.datasetUid,
+          datasetVersion: dataset.latestVersion,
+          fileName: dataset.fileName,
+          extension: dataset.extension
+        },
+        autoFocus: 'first-tabbable',
+        panelClass: 'preview-dataset-dialog',
+        maxWidth: '80vw',
+        width: 'min(max-content, 80vw)',
+        minWidth: 'min(560px, 90vw)'
+      }
+    );
   }
 
   // Clears the selection and reloads the dataset list.

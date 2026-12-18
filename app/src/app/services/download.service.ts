@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
-import { EMPTY, Observable, catchError, map, of, switchMap } from 'rxjs';
+import { EMPTY, Observable, catchError, from, map, of, switchMap } from 'rxjs';
 import { Endpoints, GetBaseURL } from '../endpoints/endpoint';
 import { ApiResponseDto } from '../models/dto.model';
 import { ResponseTypeColor } from '../constants/commonConsts';
@@ -12,6 +12,7 @@ import { DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogDa
 export interface DatasetDownloadRequest {
     datasetUid: string;
     datasetVersion: number;
+    versionLabel?: string | null;
     isProcessed: boolean;
     fileName: string;
     extension: string;
@@ -60,6 +61,19 @@ export class DownloadService {
         );
     }
 
+    // Downloads a dataset's history as Excel (or a zip of Excel chunks); the observable completes when it ends
+    DownloadDatasetHistory(datasetUid: string, fallbackName: string): Observable<void> {
+        return this.SaveBlob(this.DatasetHistory(datasetUid), fallbackName);
+    }
+
+    // Generates and streams a dataset's history as Excel, or a zip of Excel chunks
+    DatasetHistory(datasetUid: string): Observable<HttpResponse<Blob>> {
+        return this.http.get(
+            GetBaseURL() + Endpoints.Download.DatasetHistory + '/' + encodeURIComponent(datasetUid),
+            { observe: 'response', responseType: 'blob' }
+        );
+    }
+
     // Streams the raw file the user uploaded, in the same type it was uploaded in
     UnprocessedDataset(datasetUid: string): Observable<HttpResponse<Blob>> {
         return this.http.get(
@@ -73,7 +87,7 @@ export class DownloadService {
         const dialogRef = this.dialog.open<DownloadIngestedDatasetComponent, DownloadIngestedDatasetFormatDialogData, DownloadIngestedDatasetFormatDialogResult>(
             DownloadIngestedDatasetComponent,
             {
-                data: { datasetUid: request.datasetUid, fileName: request.fileName, extension: request.extension },
+                data: { datasetUid: request.datasetUid, versionLabel: request.versionLabel, fileName: request.fileName, extension: request.extension },
                 autoFocus: 'first-tabbable'
             }
         );
@@ -103,7 +117,26 @@ export class DownloadService {
     // Saves the downloaded file under the server's Content-Disposition name, or the fallback name
     private SaveBlob(request$: Observable<HttpResponse<Blob>>, fallbackName: string): Observable<void> {
         return request$.pipe(
+            switchMap(response => {
+                // The API sends errors as JSON with status 200; shows their message instead of saving them as a file
+                const contentType = response.headers.get('Content-Type') ?? '';
+                if (response.body && contentType.includes('application/json')) {
+                    return from(response.body.text()).pipe(map(text => {
+                        let message = 'Failed to download the dataset.';
+                        try {
+                            message = (JSON.parse(text) as ApiResponseDto).message || message;
+                        } catch { /* keeps the default message */ }
+                        this.ShowError(message);
+                        return null;
+                    }));
+                }
+                return of(response);
+            }),
             map(response => {
+                if (response === null) {
+                    return;
+                }
+
                 if (!response.body) {
                     this.ShowError('Download returned no file.');
                     return;

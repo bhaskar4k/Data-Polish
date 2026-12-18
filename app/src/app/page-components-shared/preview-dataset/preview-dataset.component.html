@@ -6,7 +6,8 @@
             <i class="bi bi-table me-2"></i>
             Preview Dataset
             @if (Preview && Preview.fileName) {
-            <span class="text-muted fw-normal ms-2 small">{{ Preview.fileName }}{{ Preview.extension }}</span>
+            <span class="text-muted fw-normal ms-2 small">{{ Preview.fileName }}{{ Preview.extension }}@if
+                (data.versionLabel) { · {{ data.versionLabel }}}</span>
             }
         </span>
     </h2>

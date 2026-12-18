@@ -14,6 +14,7 @@ const NumericTypes = new Set<number>([DataType.Integer, DataType.Float, DataType
 export interface PreviewDatasetDialogData {
   datasetUid: string;
   datasetVersion: number;
+  versionLabel?: string | null;
   fileName?: string;
   extension?: string;
 }

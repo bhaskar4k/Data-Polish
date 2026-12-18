@@ -5,6 +5,7 @@ import { DOWNLOADED_FILE_TYPE_LABEL, DownloadedFileType } from '../../enums/down
 
 export interface DownloadIngestedDatasetFormatDialogData {
   datasetUid: string;
+  versionLabel?: string | null;
   fileName: string;
   extension: string;
 }

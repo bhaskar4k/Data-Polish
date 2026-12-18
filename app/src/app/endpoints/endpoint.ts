@@ -60,6 +60,7 @@ export const Endpoints = {
         UnprocessedDataset: "Download/UnprocessedDataset",
         PrepareDownloadIngestedDataset: "Download/PrepareDownloadIngestedDataset",
         ProcessedDataset: "Download/ProcessedDataset",
+        DatasetHistory: "Download/DatasetHistory",
     },
     Folder: {
         ValidateFolderAccess: "file/folder/validate-folder-access",

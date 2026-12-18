@@ -4,6 +4,7 @@ import { Request, Response } from "express";
 import archiver = require("archiver");
 import { DownloadBusiness } from "../business/DownloadBusiness";
 import { CommonBusiness } from "../business/CommonBusiness";
+import { DatasetDownloadPlan } from "../entity/DatasetEntity";
 import { SuccessDto } from "../dto/SuccessDto";
 import { ErrorDto } from "../dto/ErrorDto";
 import { HttpStatusCode } from "../enum/HttpStatusCode";
@@ -110,52 +111,7 @@ export class DownloadController {
                 return;
             }
 
-            // Sets the download name; the UTF-8 form keeps non-ASCII names working
-            const asciiFallback = plan.fileName.replace(/[^\x20-\x7e]/g, "_");
-            const disposition = `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(plan.fileName)}`;
-            res.setHeader("Content-Disposition", disposition);
-
-            // Streams a single CSV or Parquet file
-            if (!plan.isArchive) {
-                const filePath = plan.filePath!;
-                const extension = path.extname(filePath).toLowerCase();
-                const contentType = extension === ".csv" ? "text/csv" : "application/octet-stream";
-                res.setHeader("Content-Type", contentType);
-
-                const stream = fs.createReadStream(filePath);
-                stream.on("error", (streamError) => {
-                    void Logger.Error("Dataset Download file stream error", streamError, userId);
-                    if (!res.headersSent) {
-                        res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).end();
-                    } else {
-                        res.destroy(streamError as Error);
-                    }
-                });
-                stream.pipe(res);
-                return;
-            }
-
-            // Zips everything in the download folder while streaming, without saving the zip to disk
-            res.setHeader("Content-Type", "application/zip");
-
-            const archive = archiver("zip", { zlib: { level: 6 } });
-
-            archive.on("warning", (warning) => {
-                void Logger.Error("Dataset Download archive warning", warning, userId);
-            });
-
-            archive.on("error", (archiveError) => {
-                void Logger.Error("Dataset Download archive error", archiveError, userId);
-                if (!res.headersSent) {
-                    res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).end();
-                } else {
-                    res.destroy(archiveError);
-                }
-            });
-
-            archive.pipe(res);
-            archive.directory(plan.folderPath!, false);
-            await archive.finalize();
+            await DownloadController.SendDownloadPlan(res, plan, userId);
         } catch (error) {
             await Logger.Error("ProcessedDataset Error", error, req.UserData?.id);
 
@@ -165,5 +121,88 @@ export class DownloadController {
                 );
             }
         }
+    }
+
+
+    /* Generates an Excel file of a dataset's history and streams it (or a zip when it has several chunks). */
+    static async DatasetHistory(req: Request, res: Response): Promise<void> {
+        try {
+            await Logger.Info("DatasetHistory Download -> Called", req.UserData?.id);
+
+            const datasetUid = String(req.params.datasetUid ?? "").trim();
+            const userId = Number(req.UserData!.id);
+
+            const plan = await DownloadBusiness.PrepareDatasetHistoryDownload(userId, datasetUid);
+
+            if (typeof plan === "string") {
+                res.status(HttpStatusCode.OK).json(new ErrorDto(false, plan, HttpStatusCode.BAD_REQUEST));
+                return;
+            }
+
+            await DownloadController.SendDownloadPlan(res, plan, userId);
+        } catch (error) {
+            await Logger.Error("DatasetHistory Download Error", error, req.UserData?.id);
+
+            if (!res.headersSent) {
+                res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
+                    new ErrorDto(null, "An unexpected error occurred while downloading the dataset history.", HttpStatusCode.INTERNAL_SERVER_ERROR)
+                );
+            }
+        }
+    }
+
+
+    /* Sends a download plan: streams its single file, or zips its whole folder while streaming. */
+    private static async SendDownloadPlan(res: Response, plan: DatasetDownloadPlan, userId: number): Promise<void> {
+        // Sets the download name; the UTF-8 form keeps non-ASCII names working
+        const asciiFallback = plan.fileName.replace(/[^\x20-\x7e]/g, "_");
+        const disposition = `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(plan.fileName)}`;
+        res.setHeader("Content-Disposition", disposition);
+
+        // Streams a single file
+        if (!plan.isArchive) {
+            const filePath = plan.filePath!;
+            const extension = path.extname(filePath).toLowerCase();
+            const contentType = extension === ".csv"
+                ? "text/csv"
+                : extension === ".xlsx"
+                    ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    : "application/octet-stream";
+            res.setHeader("Content-Type", contentType);
+
+            const stream = fs.createReadStream(filePath);
+            stream.on("error", (streamError) => {
+                void Logger.Error("Download file stream error", streamError, userId);
+                if (!res.headersSent) {
+                    res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).end();
+                } else {
+                    res.destroy(streamError as Error);
+                }
+            });
+            stream.pipe(res);
+            return;
+        }
+
+        // Zips everything in the folder while streaming, without saving the zip to disk
+        res.setHeader("Content-Type", "application/zip");
+
+        const archive = archiver("zip", { zlib: { level: 6 } });
+
+        archive.on("warning", (warning) => {
+            void Logger.Error("Download archive warning", warning, userId);
+        });
+
+        archive.on("error", (archiveError) => {
+            void Logger.Error("Download archive error", archiveError, userId);
+            if (!res.headersSent) {
+                res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).end();
+            } else {
+                res.destroy(archiveError);
+            }
+        });
+
+        archive.pipe(res);
+        archive.directory(plan.folderPath!, false);
+        await archive.finalize();
     }
 }

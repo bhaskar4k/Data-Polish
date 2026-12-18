@@ -6,7 +6,8 @@
         <span class="text-primary">
             <i class="bi bi-download me-2"></i>Download Dataset
         </span>
-        <span class="text-muted fw-normal ms-2 small text-truncate">{{ data.fileName }}{{ data.extension }}</span>
+        <span class="text-muted fw-normal ms-2 small text-truncate">{{ data.fileName }}{{ data.extension }}@if
+            (data.versionLabel) { · {{ data.versionLabel }}}</span>
     </h2>
 
     <div class="card-body px-4 py-4">

@@ -29,3 +29,17 @@ export interface DropdownRow extends RowDataPacket {
   dropdown_name: string;
   dropdown_description: string | null;
 }
+
+// One column of a generated Excel file: the row property it reads and the header it is shown under
+export interface GeneratedColumnInfo {
+  dataframe_column_name: string;
+  renamed_column_name: string;
+}
+
+// What Python's GenerateDownloadableExcelFile takes. GeneratedColumnInfo has one entry per property of the row objects.
+export interface GenerateExcelPayload {
+  GeneratedColumnInfo: GeneratedColumnInfo[];
+  GeneratedRowInfo: object[];
+  GeneratedFolderPath: string;
+  GeneratedFileName: string;
+}

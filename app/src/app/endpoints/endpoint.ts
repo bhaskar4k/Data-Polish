@@ -44,6 +44,8 @@ export const Endpoints = {
     DataCleaning: {
         GetMissingValueReplacementStrategies: "DataCleaning/GetMissingValueReplacementStrategies",
         HandleMissingValue: "DataCleaning/HandleMissingValue",
+        GetDuplicateHandlingStrategies: "DataCleaning/GetDuplicateHandlingStrategies",
+        GetDuplicateSummary: "DataCleaning/GetDuplicateSummary",
     },
     UserStorage: {
         GetDetails: "UserStorage/GetDetails",

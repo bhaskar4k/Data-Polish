@@ -1,0 +1,258 @@
+:host {
+    display: block;
+}
+
+/* ---------- Trigger (closed state) ---------- */
+
+::ng-deep .multi-select-field.mat-mdc-form-field {
+    font-family: inherit;
+}
+
+/* Outline color + rounded corners */
+::ng-deep .multi-select-field .mdc-notched-outline__leading,
+::ng-deep .multi-select-field .mdc-notched-outline__notch,
+::ng-deep .multi-select-field .mdc-notched-outline__trailing {
+    border-color: #374151 !important;
+}
+
+::ng-deep .multi-select-field .mdc-notched-outline__leading {
+    border-top-left-radius: 8px !important;
+    border-bottom-left-radius: 8px !important;
+    width: 12px !important;
+}
+
+::ng-deep .multi-select-field .mdc-notched-outline__trailing {
+    border-top-right-radius: 8px !important;
+    border-bottom-right-radius: 8px !important;
+}
+
+::ng-deep .multi-select-field:hover .mdc-notched-outline__leading,
+::ng-deep .multi-select-field:hover .mdc-notched-outline__notch,
+::ng-deep .multi-select-field:hover .mdc-notched-outline__trailing {
+    border-color: #4b5563 !important;
+}
+
+::ng-deep .multi-select-field.mat-focused .mdc-notched-outline__leading,
+::ng-deep .multi-select-field.mat-focused .mdc-notched-outline__notch,
+::ng-deep .multi-select-field.mat-focused .mdc-notched-outline__trailing {
+    border-color: #3b82f6 !important;
+    border-width: 1px !important;
+}
+
+/* Trigger surface */
+::ng-deep .multi-select-field .mat-mdc-text-field-wrapper {
+    background-color: #111827 !important;
+    border-radius: 8px !important;
+}
+
+::ng-deep .multi-select-field .mat-mdc-form-field-flex {
+    padding: 0 0.75rem !important;
+    min-height: 2.75rem;
+    align-items: center;
+}
+
+::ng-deep .multi-select-field .mat-mdc-form-field-infix {
+    padding: 0.5rem 0 !important;
+    min-height: auto !important;
+}
+
+/* Selected value + placeholder */
+::ng-deep .multi-select-field .mat-mdc-select-value,
+::ng-deep .multi-select-field .mat-mdc-select-value-text {
+    color: #e5e7eb !important;
+    font-size: 0.9rem;
+}
+
+::ng-deep .multi-select-field .mat-mdc-select-placeholder {
+    color: #6b7280 !important;
+}
+
+::ng-deep .multi-select-field .mat-mdc-select-arrow {
+    color: #9ca3af !important;
+}
+
+/* ---------- Panel (open state) ---------- */
+
+/* Scoped to this component's dropdown only, so other overlays are untouched */
+::ng-deep .multi-select-panel.mat-mdc-select-panel {
+    background-color: #1f2937 !important;
+    border: 1px solid #374151 !important;
+    border-radius: 6px !important;
+    padding: 0 !important;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+    max-height: 20rem !important;
+}
+
+/* Search box and Select all / Clear, pinned together to the top of the open panel */
+::ng-deep .multi-select-panel .multi-select-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: #1f2937;
+    border-bottom: 1px solid #374151;
+}
+
+::ng-deep .multi-select-panel .multi-select-search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background-color: #1f2937;
+    border-bottom: 1px solid #374151;
+}
+
+::ng-deep .multi-select-panel .multi-select-search-icon {
+    color: #9ca3af;
+    font-size: 0.9rem;
+    line-height: 1;
+}
+
+::ng-deep .multi-select-panel .multi-select-search-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #e5e7eb;
+    font-size: 0.875rem;
+    padding: 0.25rem 0;
+}
+
+::ng-deep .multi-select-panel .multi-select-search-input::placeholder {
+    color: #6b7280;
+}
+
+::ng-deep .multi-select-panel .multi-select-search-clear {
+    background: transparent;
+    border: none;
+    color: #9ca3af;
+    cursor: pointer;
+    padding: 2px 4px;
+    line-height: 1;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+::ng-deep .multi-select-panel .multi-select-search-clear:hover {
+    color: #e5e7eb;
+    background-color: #374151;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option {
+    min-height: 2.25rem !important;
+    padding: 0 0.9rem !important;
+    background-color: transparent !important;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option .mdc-list-item__primary-text {
+    color: #e5e7eb !important;
+    font-size: 0.9rem;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option:hover:not(.mdc-list-item--disabled),
+::ng-deep .multi-select-panel .mat-mdc-option.mat-mdc-option-active:not(.mdc-list-item--disabled) {
+    background-color: #374151 !important;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option.mdc-list-item--selected:not(.mdc-list-item--disabled) {
+    background-color: rgba(59, 130, 246, 0.18) !important;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option.mdc-list-item--selected .mdc-list-item__primary-text {
+    color: #93c5fd !important;
+    font-weight: 500;
+}
+
+/* Option text fills the row so its hover tooltip shows anywhere on the option,
+   and still receives hover when the option is disabled */
+::ng-deep .multi-select-panel .mat-mdc-option .multi-select-option-text {
+    display: block;
+    pointer-events: auto;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option.mdc-list-item--disabled .multi-select-option-text {
+    cursor: default;
+}
+
+/* Empty-state option (shown when there are no items in the dropdown) */
+::ng-deep .multi-select-panel .mat-mdc-option.multi-select-empty {
+    cursor: default !important;
+    background-color: transparent !important;
+    opacity: 1 !important;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option.multi-select-empty .mdc-list-item__primary-text {
+    color: #6b7280 !important;
+    font-style: italic;
+    font-size: 0.85rem;
+}
+
+::ng-deep .multi-select-panel .mat-mdc-option.multi-select-empty:hover {
+    background-color: transparent !important;
+}
+
+/* ---------- Multi-select additions ---------- */
+
+/* "Select all" and "Clear" buttons, right under the search box inside the pinned header */
+::ng-deep .multi-select-panel .multi-select-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+}
+
+::ng-deep .multi-select-panel .multi-select-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #e5e7eb;
+    background-color: #111827;
+    border: 1px solid #374151;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+::ng-deep .multi-select-panel .multi-select-action:hover:not(:disabled) {
+    background-color: #374151;
+    border-color: #4b5563;
+}
+
+/* Select all stands out as the main action */
+::ng-deep .multi-select-panel .multi-select-action-primary {
+    color: #93c5fd;
+    background-color: rgba(59, 130, 246, 0.15);
+    border-color: rgba(59, 130, 246, 0.45);
+}
+
+::ng-deep .multi-select-panel .multi-select-action-primary:hover:not(:disabled) {
+    background-color: rgba(59, 130, 246, 0.28);
+    border-color: #3b82f6;
+}
+
+::ng-deep .multi-select-panel .multi-select-action:disabled {
+    color: #6b7280;
+    background-color: transparent;
+    border-color: #2d3748;
+    cursor: default;
+}
+
+/* Checkbox next to each option, in the app's colours */
+::ng-deep .multi-select-panel .mat-pseudo-checkbox {
+    color: #6b7280 !important;
+    border-color: #6b7280 !important;
+}
+
+::ng-deep .multi-select-panel .mat-pseudo-checkbox-checked {
+    background-color: #3b82f6 !important;
+    border-color: #3b82f6 !important;
+}
+
+::ng-deep .multi-select-panel .mat-pseudo-checkbox-checked::after {
+    color: #fff !important;
+}

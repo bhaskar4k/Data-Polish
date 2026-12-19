@@ -1,0 +1,51 @@
+<mat-form-field appearance="outline" class="multi-select-field w-100" subscriptSizing="dynamic">
+    <mat-select multiple [value]="selectedValues" (selectionChange)="onValueChange($event.value)"
+        (openedChange)="onPanelOpenedChange($event)" [placeholder]="placeholder" panelClass="multi-select-panel"
+        disableOptionCentering>
+
+        <mat-select-trigger>{{ triggerText }}</mat-select-trigger>
+
+        <!-- Search and Select all / Clear are pinned together, so no option shows between them -->
+        <div class="multi-select-header" *ngIf="options.length > 0" (click)="$event.stopPropagation()">
+            <div class="multi-select-search">
+                <i class="bi bi-search multi-select-search-icon"></i>
+                <input #searchInput type="text" class="multi-select-search-input" [placeholder]="searchPlaceholder"
+                    [(ngModel)]="searchText" (ngModelChange)="onSearchChange()" (keydown)="onSearchKeydown($event)"
+                    autocomplete="off" />
+                <button *ngIf="searchText" type="button" class="multi-select-search-clear"
+                    (click)="clearSearch(); $event.stopPropagation()" aria-label="Clear search">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="multi-select-actions">
+                <button type="button" class="multi-select-action multi-select-action-primary"
+                    (click)="selectAllVisible()" [disabled]="visibleCount === 0">
+                    <i class="bi bi-check2-all"></i>
+                    {{ searchText ? 'Select matching' : 'Select all' }}
+                </button>
+                <button type="button" class="multi-select-action" (click)="clearSelection()"
+                    [disabled]="selectedValues.length === 0">
+                    <i class="bi bi-x-circle"></i>
+                    Clear ({{ selectedValues.length }})
+                </button>
+            </div>
+        </div>
+
+        <mat-option *ngFor="let opt of options" [value]="opt.id" [disabled]="!!opt.disabled"
+            [style.display]="isVisible(opt) ? '' : 'none'">
+            <span class="multi-select-option-text" [matTooltip]="opt.hoverText ?? ''"
+                [matTooltipDisabled]="!opt.hoverText" matTooltipPosition="right" matTooltipShowDelay="300">
+                {{ opt.text }}
+            </span>
+        </mat-option>
+
+        <mat-option *ngIf="options.length === 0" disabled class="multi-select-empty">
+            No option available
+        </mat-option>
+
+        <mat-option *ngIf="options.length > 0 && visibleCount === 0" disabled class="multi-select-empty">
+            No matching options
+        </mat-option>
+    </mat-select>
+</mat-form-field>

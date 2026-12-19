@@ -1,1 +1,211 @@
-<p>handle-duplicate-value works!</p>
+<div class="page-loader" *ngIf="MatProgressBar">
+    <mat-spinner diameter="50"></mat-spinner>
+</div>
+
+<div class="card shadow-sm m-2 m-sm-3 p-2 p-sm-3">
+    <div class="app-page-header">
+        <h4 class="app-page-title">
+            <i class="bi bi-layers me-2 text-info"></i>
+            Handle Duplicates
+        </h4>
+
+        <div class="app-page-actions ms-auto">
+            <button type="button" class="app-icon-button text-success" matTooltip="Refresh" matTooltipPosition="above"
+                aria-label="Refresh page" [disabled]="MatProgressBar" (click)="OnRefresh()">
+                <i class="bi bi-arrow-clockwise" [class.spin]="MatProgressBar"></i>
+            </button>
+        </div>
+    </div>
+
+    <p class="text-muted small mb-4">
+        Pick a dataset version, check how many rows are duplicated, then choose what to do with them.
+        The result is saved as a new version.
+    </p>
+
+    <!-- Step 1: Dataset and version -->
+    <div class="step-block">
+        <div class="step-label">
+            <span class="step-badge">1</span>
+            <span>Select a dataset and its version</span>
+            <button type="button" class="app-icon-button text-primary ms-auto" matTooltip="Preview top N rows"
+                matTooltipPosition="above" aria-label="Preview dataset" *ngIf="CanPreview" [disabled]="MatProgressBar"
+                (click)="OnPreview()">
+                <i class="bi bi-eye-fill"></i>
+            </button>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label class="field-label">Dataset <span class="text-danger">*</span></label>
+                <app-dataset-selection (datasetChange)="OnDatasetChange($event)"></app-dataset-selection>
+            </div>
+
+            <div class="col-12 col-md-6" *ngIf="SelectedDataset">
+                <label class="field-label">Version <span class="text-danger">*</span></label>
+                <app-dataset-version-selection [datasetUid]="SelectedDataset.datasetUid" [autoSelectLatest]="false"
+                    (versionChange)="OnVersionChange($event)">
+                </app-dataset-version-selection>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2: How rows are matched, and the duplicate summary -->
+    <div class="step-block mt-4" *ngIf="SelectedDataset && SelectedVersion && IsColumnListPulledFromDb">
+        <div class="step-label">
+            <span class="step-badge">2</span>
+            <span>Choose how rows are matched</span>
+        </div>
+
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-6">
+                <label class="field-label">
+                    Key columns
+                    <span class="field-hint">&mdash; leave empty to compare every column</span>
+                </label>
+                <app-multi-selection-dropdown [options]="ColumnOptions" [selectedItems]="SelectedKeyColumns"
+                    placeholder="All columns" searchPlaceholder="Search columns..."
+                    (selectionChange)="OnKeyColumnsChange($event)">
+                </app-multi-selection-dropdown>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <div class="match-options">
+                    <label class="match-option" matTooltip="Treats John and JOHN as the same value (text columns)"
+                        matTooltipPosition="above">
+                        <input type="checkbox" class="form-check-input" [(ngModel)]="IgnoreCase"
+                            (ngModelChange)="OnMatchOptionChange()" />
+                        Ignore case
+                    </label>
+                    <label class="match-option" matTooltip="Ignores spaces at the start and end of text values"
+                        matTooltipPosition="above">
+                        <input type="checkbox" class="form-check-input" [(ngModel)]="TrimSpaces"
+                            (ngModelChange)="OnMatchOptionChange()" />
+                        Trim spaces
+                    </label>
+
+                    <button type="button" class="btn btn-outline-info ms-auto check-button" [disabled]="MatProgressBar"
+                        (click)="OnCheckDuplicates()">
+                        <i class="bi bi-search me-1"></i> Check duplicates
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (Summary) {
+        <div class="summary-tiles mt-3">
+            <div class="info-tile">
+                <span class="info-label">Rows in version</span>
+                <span class="info-value">{{ Summary.totalRows | number }}</span>
+            </div>
+            <div class="info-tile">
+                <span class="info-label">Duplicate rows</span>
+                <span class="info-value" [class.text-warning]="HasDuplicates">{{ Summary.duplicateRows | number
+                    }}</span>
+            </div>
+            <div class="info-tile">
+                <span class="info-label">Duplicate groups</span>
+                <span class="info-value">{{ Summary.duplicateGroups | number }}</span>
+            </div>
+            <div class="info-tile" matTooltip="Rows that Keep first or Keep last would remove"
+                matTooltipPosition="above">
+                <span class="info-label">Extra copies</span>
+                <span class="info-value">{{ Summary.removableRows | number }}</span>
+            </div>
+            <div class="info-tile">
+                <span class="info-label">Duplicate %</span>
+                <span class="info-value">{{ Summary.duplicatePercentage | number: '1.0-2' }}%</span>
+            </div>
+        </div>
+
+        @if (!HasDuplicates) {
+        <div class="no-duplicates mt-3">
+            <i class="bi bi-check-circle-fill text-success me-2"></i>
+            No duplicate rows found with these settings.
+        </div>
+        } @else {
+        <div class="sample-title mt-3">
+            Largest duplicate groups
+            <span class="field-hint">&mdash; matched on {{ Summary.keyColumns.length }} column{{
+                Summary.keyColumns.length === 1 ? '' : 's' }}</span>
+        </div>
+
+        <div class="app-table-container">
+            <div class="app-table-scroll app-scroll-thin">
+                <table mat-table class="app-table" [dataSource]="Summary.sampleGroups">
+                    @for (column of Summary.keyColumns; track column) {
+                    <ng-container [matColumnDef]="column">
+                        <th mat-header-cell *matHeaderCellDef>{{ column }}</th>
+                        <td mat-cell *matCellDef="let group" [class.sample-null]="IsSampleNull(group, column)">
+                            {{ SampleValue(group, column) }}
+                        </td>
+                    </ng-container>
+                    }
+
+                    <ng-container [matColumnDef]="SampleCountColumn">
+                        <th mat-header-cell *matHeaderCellDef>Rows</th>
+                        <td mat-cell *matCellDef="let group">
+                            <span class="app-badge status-processing-running">{{ group.count | number }}</span>
+                        </td>
+                    </ng-container>
+
+                    <tr mat-header-row *matHeaderRowDef="SampleColumns"></tr>
+                    <tr mat-row *matRowDef="let row; columns: SampleColumns"></tr>
+                </table>
+            </div>
+        </div>
+        }
+        }
+    </div>
+
+    <!-- Step 3: What to do with the duplicates -->
+    <div class="step-block mt-4" *ngIf="HasDuplicates">
+        <div class="step-label">
+            <span class="step-badge">3</span>
+            <span>Choose what to do with them</span>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label class="field-label">Strategy <span class="text-danger">*</span></label>
+                <app-single-selection-dropdown [options]="StrategyOptions" [selectedItem]="SelectedStrategy"
+                    placeholder="Select strategy" (selectionChange)="OnStrategyChange($event)">
+                </app-single-selection-dropdown>
+            </div>
+
+            @if (IsKeepByColumn) {
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="field-label">Decide by column <span class="text-danger">*</span></label>
+                <app-single-selection-dropdown [options]="ColumnOptions" [selectedItem]="SelectedOrderColumn"
+                    placeholder="Select column" (selectionChange)="OnOrderColumnChange($event)">
+                </app-single-selection-dropdown>
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-3">
+                <label class="field-label">Keep the row with <span class="text-danger">*</span></label>
+                <app-single-selection-dropdown [options]="OrderDirectionOptions" [selectedItem]="SelectedOrderDirection"
+                    placeholder="Select" (selectionChange)="OnOrderDirectionChange($event)">
+                </app-single-selection-dropdown>
+            </div>
+            }
+
+            @if (SelectedStrategy) {
+            <div class="col-12">
+                <div class="strategy-info">
+                    <div class="strategy-info-head">
+                        <i class="bi bi-info-circle-fill me-2 text-info"></i>
+                        <span class="strategy-info-title">{{ SelectedStrategy.text }}</span>
+                    </div>
+                    <p class="strategy-info-description">{{ SelectedStrategy.hoverText }}</p>
+                </div>
+            </div>
+            }
+
+            <div class="col-12 d-flex justify-content-end">
+                <button type="button" class="btn btn-primary apply-button" [disabled]="IsApplyDisabled"
+                    (click)="OnApply()">
+                    <i class="bi bi-magic me-1"></i> Apply
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

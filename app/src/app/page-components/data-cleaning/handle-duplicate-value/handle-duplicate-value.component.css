@@ -1,0 +1,191 @@
+/* Step blocks, labels, info tiles and the strategy box match the Handle Missing Values page */
+
+.step-block {
+    background-color: #1f2937;
+    border: 1px solid #374151;
+    border-radius: 0.5rem;
+    padding: 0.9rem;
+}
+
+.step-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #e5e7eb;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+}
+
+.step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background-color: #3b82f6;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.field-label {
+    display: block;
+    color: #9ca3af;
+    font-size: 0.8rem;
+    font-weight: 500;
+    margin-bottom: 0.35rem;
+}
+
+.field-hint {
+    color: #6b7280;
+    font-weight: 400;
+}
+
+/* Ignore case / Trim spaces / Check duplicates, on one line beside the key columns */
+.match-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    min-height: 2.75rem;
+}
+
+.match-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: #e5e7eb;
+    font-size: 0.875rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.match-option .form-check-input {
+    margin: 0;
+    cursor: pointer;
+}
+
+/* Summary tiles */
+/* Five tiles in one row on wide screens, three on tablets, two on phones (see the media queries below) */
+.summary-tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.6rem;
+    background-color: #111827;
+    border: 1px solid #374151;
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+}
+
+.info-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.5rem 0.6rem;
+    background-color: #1f2937;
+    border: 1px solid #2d3748;
+    border-radius: 0.4rem;
+    min-width: 0;
+}
+
+.info-label {
+    color: #9ca3af;
+    font-size: 0.72rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.info-value {
+    color: #e5e7eb;
+    font-size: 0.95rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.no-duplicates {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 0.9rem;
+    color: #e5e7eb;
+    font-size: 0.875rem;
+    background-color: #111827;
+    border: 1px solid #374151;
+    border-left: 3px solid #22c55e;
+    border-radius: 0.5rem;
+}
+
+/* Sample groups table */
+.sample-title {
+    margin-bottom: 0.5rem;
+    color: #e5e7eb;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.sample-null {
+    color: #6b7280 !important;
+    font-style: italic;
+}
+
+/* Selected strategy's description */
+.strategy-info {
+    background-color: #111827;
+    border: 1px solid #374151;
+    border-left: 3px solid #38bdf8;
+    border-radius: 0.5rem;
+    padding: 0.75rem 0.9rem;
+}
+
+.strategy-info-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.35rem;
+}
+
+.strategy-info-title {
+    color: #e5e7eb;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.strategy-info-description {
+    margin: 0;
+    color: #9ca3af;
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+/* Tablets: three tiles per row, so the five fill two rows evenly */
+@media (max-width: 991.98px) {
+    .summary-tiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Phones: tighter blocks, two tiles per row (the last one spans the row), full-width buttons */
+@media (max-width: 575.98px) {
+    .step-block {
+        padding: 0.7rem;
+    }
+
+    .summary-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 0.5rem;
+    }
+
+    .summary-tiles .info-tile:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    .check-button,
+    .apply-button {
+        width: 100%;
+    }
+}

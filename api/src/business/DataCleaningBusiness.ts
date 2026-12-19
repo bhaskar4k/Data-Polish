@@ -10,7 +10,7 @@ import {
     HandleDuplicatesRequest,
     DuplicateHandlingQueuePayload
 } from "../entity/DataCleaningEntity";
-import { Dropdown, DropdownRow } from "../entity/CommonEntity";
+import { Dropdown } from "../entity/CommonEntity";
 import { DataType, NUMERIC_TYPES, ORDERED_TYPES, ANY_SCALAR_TYPES } from "../enum/DataType";
 import { DropdownTypeMaster, DuplicateHandlingStrategy, MissingValueReplacementStrategy } from "../enum/DropdownEnum";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
@@ -227,20 +227,13 @@ export class DataCleaningBusiness {
         }
 
         // Checks the strategy is an active T_DROPDOWN value and fits the column's data type
-        const [strategyRows] = await pool.query<DropdownRow[]>(
-            `SELECT dropdown_enum, dropdown_name
-             FROM T_DROPDOWN
-             WHERE dropdown_type = ? AND dropdown_enum = ? AND is_active = ?
-             LIMIT 1`,
-            [DropdownTypeMaster.MissingValueReplacement, strategyEnumRaw, Status.Active]
-        );
+        const strategyName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.MissingValueReplacement, strategyEnumRaw);
 
-        if (strategyRows.length === 0) {
+        if (strategyName === null) {
             return "Replacement strategy not found or inactive.";
         }
 
         const strategyEnum = strategyEnumRaw as MissingValueReplacementStrategy;
-        const strategyName = strategyRows[0].dropdown_name;
         const allowed = ALLOWED_DATATYPES_BY_STRATEGY[strategyEnum] ?? [];
 
         if (!allowed.includes(column.type as DataType)) {

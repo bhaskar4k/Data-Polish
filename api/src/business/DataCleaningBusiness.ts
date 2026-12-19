@@ -352,7 +352,7 @@ export class DataCleaningBusiness {
             return "A duplicate handling strategy is required.";
         }
 
-        const strategyName = await DataCleaningBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateHandling, strategyEnumRaw);
+        const strategyName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateHandling, strategyEnumRaw);
         if (strategyName === null) {
             return "Duplicate handling strategy not found or inactive.";
         }
@@ -382,7 +382,7 @@ export class DataCleaningBusiness {
             orderByColumn = orderColumns[0];
 
             keepOrderEnum = (Request?.keepOrderEnum ?? "").trim();
-            keepOrderName = await DataCleaningBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateKeepOrder, keepOrderEnum);
+            keepOrderName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateKeepOrder, keepOrderEnum);
             if (keepOrderName === null) {
                 return "Keep order not found or inactive.";
             }
@@ -483,24 +483,5 @@ export class DataCleaningBusiness {
         // Keeps the order the user picked the columns in
         const nameById = new Map(columnRows.map((row) => [Number(row.id), row.column_name]));
         return uniqueIds.map((id) => nameById.get(id)!);
-    }
-
-    /* Returns the name of an active T_DROPDOWN value of the given type, or null if there is none. */
-    private static async GetActiveDropdownName(DropdownType: DropdownTypeMaster, DropdownEnum: string): Promise<string | null> {
-        if (!DropdownEnum) {
-            return null;
-        }
-
-        const pool = await ConnectionPool;
-
-        const [rows] = await pool.query<DropdownRow[]>(
-            `SELECT dropdown_name
-             FROM T_DROPDOWN
-             WHERE dropdown_type = ? AND dropdown_enum = ? AND is_active = ?
-             LIMIT 1`,
-            [DropdownType, DropdownEnum, Status.Active]
-        );
-
-        return rows.length > 0 ? rows[0].dropdown_name : null;
     }
 }

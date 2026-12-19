@@ -687,8 +687,7 @@ export class ProcessingBusiness {
             const sourceLabel = GenerateDatasetVersionLabel(SourceDatasetVersion);
 
             // Reads the strategy's display name; falls back to its enum
-            const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.MissingValueReplacement);
-            const strategyName = strategies.find((Strategy) => Strategy.id === StrategyEnum)?.text ?? StrategyEnum;
+            const strategyName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.MissingValueReplacement, StrategyEnum) ?? StrategyEnum;
             const constantDetail = ConstantValue !== null ? ` (value: "${ConstantValue}")` : "";
             const strategyDetail = `[${strategyName}]${constantDetail}`;
             fillDetail = `Filling missing values of column [${columnName}] with ${strategyDetail}`;
@@ -835,13 +834,11 @@ export class ProcessingBusiness {
             const sourceLabel = GenerateDatasetVersionLabel(SourceDatasetVersion);
 
             // Reads the strategy's and keep order's display names; falls back to their enums
-            const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.DuplicateHandling);
-            const strategyName = strategies.find((Strategy) => Strategy.id === StrategyEnum)?.text ?? StrategyEnum;
+            const strategyName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateHandling, StrategyEnum) ?? StrategyEnum;
 
             let keepDetail = "";
             if (StrategyEnum === DuplicateHandlingStrategy.KeepByColumn) {
-                const keepOrders = await CommonBusiness.GetDropdownList(DropdownTypeMaster.DuplicateKeepOrder);
-                const keepOrderName = keepOrders.find((KeepOrder) => KeepOrder.id === KeepOrderEnum)?.text ?? KeepOrderEnum;
+                const keepOrderName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateKeepOrder, KeepOrderEnum) ?? KeepOrderEnum;
                 keepDetail = ` by [${OrderByColumn}] (${keepOrderName})`;
             }
 

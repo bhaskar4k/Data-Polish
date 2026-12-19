@@ -1,2 +1,2 @@
-from .DuplicateHandler import GetDuplicateSummary
+from .DuplicateHandler import GetDuplicateSummary, HandleDuplicates
 from .MissingValueHandler import HandleMissingValue

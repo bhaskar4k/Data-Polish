@@ -3,7 +3,10 @@ import {
     MissingValueReplacementStrategyItem,
     HandleMissingValueRequest,
     MissingValueHandlingQueuePayload,
-    ColumnByIdRow
+    ColumnByIdRow,
+    ColumnNameRow,
+    DuplicateSummaryRequest,
+    DuplicateSummaryResult
 } from "../entity/DataCleaningEntity";
 import { Dropdown, DropdownRow } from "../entity/CommonEntity";
 import { DataType, NUMERIC_TYPES, ORDERED_TYPES, ANY_SCALAR_TYPES } from "../enum/DataType";
@@ -13,13 +16,19 @@ import { DatasetActionType } from "../enum/DatasetActionType";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { CommonBusiness } from "./CommonBusiness";
 import { DatasetBusiness } from "./DatasetBusiness";
-import { GenerateDatasetVersionLabel } from "../util/DatasetUtil";
+import { BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
 import { RedisCaching } from "../caching/RedisCaching";
 import { GetDuplicateHandlingStrategiesCacheKey, GetMissingValueReplacementStrategiesCacheKey } from "../util/CacheKeyUtil";
 import { Logger } from "../log/Logger";
+import { RunPython } from "../python-manager/PythonManager";
 
 const MissingValueHandlingQueue = process.env.RABBITMQ_MISSING_VALUE_HANDLING_QUEUE_NAME || "MISSING_VALUE_HANDLING";
+
+const PythonProcessingTimeoutMs = Number(process.env.DATASET_PROCESSING_TIMEOUT_MS) || 30 * 60 * 1000;
+
+// How many of the largest duplicate groups the summary shows as samples
+const DuplicateSampleGroupCount = 5;
 
 // Column data types each replacement strategy can be applied to
 const ALLOWED_DATATYPES_BY_STRATEGY: Record<MissingValueReplacementStrategy, DataType[]> = {
@@ -91,6 +100,76 @@ export class DataCleaningBusiness {
         } catch (error) {
             await Logger.Error(`Strategy cache write failed for '${CacheKey}'.`, error);
         }
+    }
+
+    /* Counts the duplicate rows of a processed dataset version through Python, without changing it.
+    Matches on the given key columns, or on every column when none are given. Returns the summary or an error message. */
+    static async GetDuplicateSummary(UserId: number, Request: DuplicateSummaryRequest): Promise<DuplicateSummaryResult | string> {
+        const datasetUid = (Request?.datasetUid ?? "").trim();
+        const datasetVersion = Number(Request?.datasetVersion);
+        const keyColumnIds = Array.isArray(Request?.keyColumnIds) ? Request.keyColumnIds.map(Number) : [];
+
+        const datasetIdOrError = await CommonBusiness.ResolveDatasetOwnership(datasetUid, UserId, Status.Active);
+        if (typeof datasetIdOrError === "string") {
+            return datasetIdOrError;
+        }
+
+        const version = await CommonBusiness.ResolveDatasetVersionOwnership(datasetIdOrError, datasetVersion, UserId, Status.Active);
+        if (typeof version === "string") {
+            return version;
+        }
+
+        // Checks the version is processed
+        if (version.is_processed !== TrueFalse.True) {
+            return "Dataset version is not processed yet.";
+        }
+
+        if (keyColumnIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+            return "Key columns must be valid column ids.";
+        }
+
+        // Turns the key column ids into names, checking each belongs to this version
+        let keyColumns: string[] = [];
+
+        if (keyColumnIds.length > 0) {
+            const pool = await ConnectionPool;
+            const uniqueIds = Array.from(new Set(keyColumnIds));
+
+            const [columnRows] = await pool.query<ColumnNameRow[]>(
+                `SELECT id, column_name
+                 FROM T_COLUMN
+                 WHERE dataset_id = ? AND dataset_version_id = ? AND id IN (?)`,
+                [datasetIdOrError, version.id, uniqueIds]
+            );
+
+            if (columnRows.length !== uniqueIds.length) {
+                return "One or more key columns were not found in this dataset version.";
+            }
+
+            // Keeps the order the user picked the columns in
+            const nameById = new Map(columnRows.map((row) => [Number(row.id), row.column_name]));
+            keyColumns = uniqueIds.map((id) => nameById.get(id)!);
+        }
+
+        // Asks Python to count the duplicates in this version's parquet
+        const response = await RunPython<DuplicateSummaryResult>(
+            "GetDuplicateSummary",
+            {
+                FilePath: BuildIngestVersionedFilePath(datasetUid, datasetVersion),
+                KeyColumns: keyColumns,
+                IgnoreCase: Request?.ignoreCase === true,
+                TrimSpaces: Request?.trimSpaces === true,
+                SampleGroupCount: DuplicateSampleGroupCount
+            },
+            PythonProcessingTimeoutMs
+        );
+
+        if (!response.success || !response.data) {
+            await Logger.Error("GetDuplicateSummary Python Error", new Error(response.message), UserId);
+            return "Could not count the duplicates of this dataset version. Please try again.";
+        }
+
+        return response.data;
     }
 
     /* Handles a column's missing values by creating the next version of the dataset from the given version.

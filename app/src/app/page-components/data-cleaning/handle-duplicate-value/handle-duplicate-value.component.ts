@@ -13,7 +13,8 @@ import {
   DuplicateHandlingStrategyEnum,
   DuplicateSampleGroup,
   DuplicateSummaryPayload,
-  DuplicateSummaryResult
+  DuplicateSummaryResult,
+  HandleDuplicatesPayload
 } from '../../../models/data-cleaning.model';
 import { Dropdown } from '../../../models/common.model';
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
@@ -76,6 +77,7 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   private strategySubscription?: Subscription;
   private keepOrderSubscription?: Subscription;
   private summarySubscription?: Subscription;
+  private applySubscription?: Subscription;
 
   constructor(
     private datasetService: DatasetService,
@@ -93,6 +95,7 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
     this.strategySubscription?.unsubscribe();
     this.keepOrderSubscription?.unsubscribe();
     this.summarySubscription?.unsubscribe();
+    this.applySubscription?.unsubscribe();
   }
 
   get CanPreview(): boolean {
@@ -189,12 +192,43 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
     });
   }
 
-  // The processing API comes in a later step; for now this only says so
+  // Queues the chosen strategy on the selected version; the result becomes the next version
   OnApply(): void {
-    if (this.IsApplyDisabled) {
+    // IsApplyDisabled gates every mandatory field, so these narrowings are only for TS.
+    if (this.IsApplyDisabled || !this.SelectedDataset || !this.SelectedVersion || !this.SelectedStrategy) {
       return;
     }
-    this.ShowAlert('Applying a strategy is not available yet. It will queue the job once duplicate processing is built.', ResponseTypeColor.INFO);
+
+    const payload: HandleDuplicatesPayload = {
+      datasetUid: this.SelectedDataset.datasetUid,
+      datasetVersion: Number(this.SelectedVersion.id),
+      strategyEnum: String(this.SelectedStrategy.id),
+      keyColumnIds: this.SelectedKeyColumns.map(c => Number(c.id)),
+      orderByColumnId: this.IsKeepByColumn && this.SelectedOrderColumn ? Number(this.SelectedOrderColumn.id) : null,
+      keepOrderEnum: this.IsKeepByColumn && this.SelectedOrderDirection ? String(this.SelectedOrderDirection.id) : null,
+      ignoreCase: this.IgnoreCase,
+      trimSpaces: this.TrimSpaces
+    };
+
+    this.MatProgressBar = true;
+    this.applySubscription?.unsubscribe();
+
+    this.applySubscription = this.dataCleaningService.HandleDuplicates(payload).subscribe({
+      next: response => {
+        this.MatProgressBar = false;
+        this.ShowAlert(response.message, response.success ? ResponseTypeColor.SUCCESS : ResponseTypeColor.ERROR);
+
+        // Starts over and reloads the dataset list, so the dataset shows as In Queue
+        if (response.success) {
+          this.ResetComponentState();
+          this.datasetSelection?.Reload();
+        }
+      },
+      error: () => {
+        this.MatProgressBar = false;
+        this.ShowAlert('Failed to queue duplicate handling process.', ResponseTypeColor.ERROR);
+      }
+    });
   }
 
   // Starts the page over: clears every selection and reloads the dataset list and strategies.
@@ -202,9 +236,7 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
     if (this.MatProgressBar) {
       return;
     }
-    this.SelectedDataset = null;
-    this.SelectedVersion = null;
-    this.ClearColumnState();
+    this.ResetComponentState();
     this.datasetSelection?.Reload();
     this.LoadStrategies();
     this.LoadKeepOrders();
@@ -243,6 +275,12 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   IsSampleNull(group: DuplicateSampleGroup, column: string): boolean {
     const value = group.values[column];
     return value === null || value === undefined;
+  }
+
+  private ResetComponentState(): void {
+    this.SelectedDataset = null;
+    this.SelectedVersion = null;
+    this.ClearColumnState();
   }
 
   private ClearSummary(): void {

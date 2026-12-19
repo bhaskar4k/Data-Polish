@@ -40,6 +40,17 @@ export interface DuplicateSummaryPayload {
     trimSpaces: boolean;
 }
 
+export interface HandleDuplicatesPayload {
+    datasetUid: string;
+    datasetVersion: number;
+    strategyEnum: string;
+    keyColumnIds: number[];
+    orderByColumnId: number | null;
+    keepOrderEnum: string | null;
+    ignoreCase: boolean;
+    trimSpaces: boolean;
+}
+
 export interface DuplicateSampleGroup {
     values: Record<string, unknown>;
     count: number;

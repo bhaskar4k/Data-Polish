@@ -47,6 +47,7 @@ export const Endpoints = {
         GetDuplicateHandlingStrategies: "DataCleaning/GetDuplicateHandlingStrategies",
         GetDuplicateKeepOrders: "DataCleaning/GetDuplicateKeepOrders",
         GetDuplicateSummary: "DataCleaning/GetDuplicateSummary",
+        HandleDuplicates: "DataCleaning/HandleDuplicates",
     },
     UserStorage: {
         GetDetails: "UserStorage/GetDetails",

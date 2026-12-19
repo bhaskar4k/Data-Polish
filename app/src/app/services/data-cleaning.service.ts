@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Endpoints, GetBaseURL } from '../endpoints/endpoint';
 import { ApiResponseDto } from '../models/dto.model';
-import { DuplicateSummaryPayload, HandleMissingValuePayload } from '../models/data-cleaning.model';
+import { DuplicateSummaryPayload, HandleDuplicatesPayload, HandleMissingValuePayload } from '../models/data-cleaning.model';
 
 @Injectable({
     providedIn: 'root'
@@ -39,6 +39,13 @@ export class DataCleaningService {
     GetDuplicateSummary(payload: DuplicateSummaryPayload): Observable<ApiResponseDto> {
         return this.http.post<ApiResponseDto>(
             GetBaseURL() + Endpoints.DataCleaning.GetDuplicateSummary,
+            payload
+        );
+    }
+
+    HandleDuplicates(payload: HandleDuplicatesPayload): Observable<ApiResponseDto> {
+        return this.http.post<ApiResponseDto>(
+            GetBaseURL() + Endpoints.DataCleaning.HandleDuplicates,
             payload
         );
     }

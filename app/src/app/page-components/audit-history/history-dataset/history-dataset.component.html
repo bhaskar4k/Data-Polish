@@ -37,7 +37,9 @@
     <!-- Dataset on the left, search on the right -->
     <div class="history-filters">
         <div class="history-dataset">
+            @if (ShowDatasetSelection) {
             <app-dataset-selection (datasetChange)="OnDatasetChange($event)"></app-dataset-selection>
+            }
         </div>
 
         @if (SelectedDataset && IsHistoryPulledFromDb) {

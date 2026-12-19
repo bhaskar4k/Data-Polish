@@ -308,17 +308,23 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   }
 
   private LoadStrategies(): void {
+    this.MatProgressBar = true;
     this.strategySubscription?.unsubscribe();
 
     this.strategySubscription = this.dataCleaningService.GetDuplicateHandlingStrategies().subscribe({
       next: response => {
+        this.MatProgressBar = false;
+
         if (!response.success) {
           this.ShowAlert(response.message, ResponseTypeColor.ERROR);
           return;
         }
         this.StrategyOptions = response.data ?? [];
       },
-      error: () => this.ShowAlert('Failed to load duplicate handling strategies.', ResponseTypeColor.ERROR)
+      error: () => {
+        this.MatProgressBar = false;
+        this.ShowAlert('Failed to load duplicate handling strategies.', ResponseTypeColor.ERROR);
+      }
     });
   }
 

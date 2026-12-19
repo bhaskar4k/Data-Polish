@@ -31,8 +31,6 @@ import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
   styleUrl: './history-dataset.component.css'
 })
 export class HistoryDatasetComponent implements OnInit, OnDestroy {
-  @ViewChild(DatasetSelectionComponent) datasetSelection?: DatasetSelectionComponent;
-
   // The table is inside an @if, so it mounts only after the history loads.
   // These setters bind the paginator and sort as soon as they appear.
   @ViewChild(MatPaginator) set HistoryPaginator(value: MatPaginator | undefined) {
@@ -50,6 +48,7 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   readonly SearchDebounceMs = 200;
 
   MatProgressBar = false;
+  ShowDatasetSelection = true;
   SelectedDataset: DatasetItem | null = null;
   HistoryDataSource = new MatTableDataSource<DatasetHistoryItem>([]);
   IsHistoryPulledFromDb = false;
@@ -177,14 +176,16 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
-  // Clears the selection and reloads the dataset list.
+  // Clears the selection and re-renders the dataset selection, so it starts over and loads the list again.
   OnRefresh(): void {
     if (this.MatProgressBar) {
       return;
     }
     this.SelectedDataset = null;
     this.ClearHistory();
-    this.datasetSelection?.Reload();
+
+    this.ShowDatasetSelection = false;
+    setTimeout(() => this.ShowDatasetSelection = true);
   }
 
   // Formats a date the same way the table's date pipe shows it, so search matches what is seen.

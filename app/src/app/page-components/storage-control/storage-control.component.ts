@@ -10,6 +10,7 @@ import { CustomAlertComponent } from '../../page-components-shared/custom-alert/
 import { ResponseTypeColor, UNLIMITED_BYTES } from '../../constants/commonConsts';
 import { STORAGE_MASTER_LABEL, ResolveStorageMaster } from '../../enums/storage-master.enum';
 import { FormatBytes } from '../../common/FileUtil';
+import { LoaderService } from '../../services/loader.service';
 
 
 @Component({
@@ -24,13 +25,17 @@ import { FormatBytes } from '../../common/FileUtil';
 })
 export class StorageControlComponent implements OnInit, OnDestroy {
     Details: UserStorageDetails | null = null;
-    MatProgressBar = false;
+    // True while any API call is running (shared page loader)
+    get MatProgressBar(): boolean {
+        return this.loaderService.IsLoading();
+    }
 
     readonly FormatBytes = FormatBytes;
 
     private detailsSubscription?: Subscription;
 
     constructor(
+        private loaderService: LoaderService,
         private userStorageService: UserStorageService,
         private dialog: MatDialog,
     ) { }
@@ -108,13 +113,10 @@ export class StorageControlComponent implements OnInit, OnDestroy {
     }
 
     private Load(): void {
-        this.MatProgressBar = true;
         this.detailsSubscription?.unsubscribe();
 
         this.detailsSubscription = this.userStorageService.GetDetails().subscribe({
             next: response => {
-                this.MatProgressBar = false;
-
                 if (!response.success) {
                     this.Details = null;
                     this.dialog.open(CustomAlertComponent, {
@@ -126,7 +128,6 @@ export class StorageControlComponent implements OnInit, OnDestroy {
                 this.Details = response.data as UserStorageDetails;
             },
             error: () => {
-                this.MatProgressBar = false;
                 this.Details = null;
                 this.dialog.open(CustomAlertComponent, {
                     data: { text: 'Failed to load storage details.', type: ResponseTypeColor.ERROR }

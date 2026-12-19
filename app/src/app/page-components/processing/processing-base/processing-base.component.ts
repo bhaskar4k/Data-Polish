@@ -6,6 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { Subscription, Subject, timer } from 'rxjs';
 import { switchMap, takeUntil } from 'rxjs/operators';
 import { ProcessingService } from '../../../services/processing.service';
+import { LoaderService } from '../../../services/loader.service';
 import { QueueStatus } from '../../../models/processing.model';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { ResponseTypeColor } from '../../../constants/commonConsts';
@@ -21,7 +22,6 @@ export class ProcessingBaseComponent implements OnInit, OnDestroy {
   readonly AutoRefreshMs = 3000;
 
   Queues: QueueStatus[] = [];
-  Loading = false;
   AutoRefresh = true;
   LastUpdated: Date | null = null;
   HasLoadedOnce = false;
@@ -31,9 +31,15 @@ export class ProcessingBaseComponent implements OnInit, OnDestroy {
   private manualSubscription?: Subscription;
 
   constructor(
+    private loaderService: LoaderService,
     private processingService: ProcessingService,
     private dialog: MatDialog
   ) { }
+
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
 
   ngOnInit(): void {
     this.StartPolling();
@@ -48,7 +54,6 @@ export class ProcessingBaseComponent implements OnInit, OnDestroy {
 
   OnRefresh(): void {
     this.manualSubscription?.unsubscribe();
-    this.Loading = true;
 
     this.manualSubscription = this.processingService.GetQueueStatus().subscribe({
       next: (response) => this.ApplyResponse(response, true),
@@ -79,15 +84,11 @@ export class ProcessingBaseComponent implements OnInit, OnDestroy {
 
     // timer(0, N) fires immediately and then every N ms; switchMap cancels an in-flight request
     // if a new tick arrives first, so slow responses never pile up.
+    // Only the first load shows the page loader; later ticks refresh quietly.
     this.pollSubscription = timer(0, this.AutoRefreshMs)
       .pipe(
         takeUntil(this.stop$),
-        switchMap(() => {
-          if (!this.HasLoadedOnce) {
-            this.Loading = true;
-          }
-          return this.processingService.GetQueueStatus();
-        })
+        switchMap(() => this.processingService.GetQueueStatus(!this.HasLoadedOnce))
       )
       .subscribe({
         next: (response) => this.ApplyResponse(response, false),
@@ -96,7 +97,6 @@ export class ProcessingBaseComponent implements OnInit, OnDestroy {
   }
 
   private ApplyResponse(response: { success: boolean; message: string; data?: QueueStatus[] }, showAlertOnFail: boolean): void {
-    this.Loading = false;
     this.HasLoadedOnce = true;
 
     if (!response.success) {
@@ -111,8 +111,6 @@ export class ProcessingBaseComponent implements OnInit, OnDestroy {
   }
 
   private OnLoadError(showAlertOnFail: boolean): void {
-    this.Loading = false;
-
     if (showAlertOnFail) {
       this.dialog.open(CustomAlertComponent, { data: { text: 'Failed to load queue status.', type: ResponseTypeColor.ERROR } });
     }

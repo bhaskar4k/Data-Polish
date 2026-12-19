@@ -25,6 +25,7 @@ import { MultiSelectionDropdownComponent } from '../../../page-components-shared
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { ResponseTypeColor } from '../../../constants/commonConsts';
 import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
+import { LoaderService } from '../../../services/loader.service';
 
 // Column id of the count in the sample groups table; picked so it can't clash with a dataset column name
 const SampleCountColumn = '__duplicate_count__';
@@ -50,7 +51,10 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
 
   readonly SampleCountColumn = SampleCountColumn;
 
-  MatProgressBar = false;
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
 
   OrderDirectionOptions: Dropdown[] = [];
 
@@ -80,6 +84,7 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   private applySubscription?: Subscription;
 
   constructor(
+    private loaderService: LoaderService,
     private datasetService: DatasetService,
     private dataCleaningService: DataCleaningService,
     private dialog: MatDialog
@@ -170,13 +175,10 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
       trimSpaces: this.TrimSpaces
     };
 
-    this.MatProgressBar = true;
     this.ClearSummary();
 
     this.summarySubscription = this.dataCleaningService.GetDuplicateSummary(payload).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.ShowAlert(response.message, ResponseTypeColor.ERROR);
           return;
@@ -186,7 +188,6 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
         this.SampleColumns = [...this.Summary.keyColumns, SampleCountColumn];
       },
       error: () => {
-        this.MatProgressBar = false;
         this.ShowAlert('Failed to count duplicates.', ResponseTypeColor.ERROR);
       }
     });
@@ -210,12 +211,10 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
       trimSpaces: this.TrimSpaces
     };
 
-    this.MatProgressBar = true;
     this.applySubscription?.unsubscribe();
 
     this.applySubscription = this.dataCleaningService.HandleDuplicates(payload).subscribe({
       next: response => {
-        this.MatProgressBar = false;
         this.ShowAlert(response.message, response.success ? ResponseTypeColor.SUCCESS : ResponseTypeColor.ERROR);
 
         // Starts over and reloads the dataset list, so the dataset shows as In Queue
@@ -225,7 +224,6 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.MatProgressBar = false;
         this.ShowAlert('Failed to queue duplicate handling process.', ResponseTypeColor.ERROR);
       }
     });
@@ -308,13 +306,10 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   }
 
   private LoadStrategies(): void {
-    this.MatProgressBar = true;
     this.strategySubscription?.unsubscribe();
 
     this.strategySubscription = this.dataCleaningService.GetDuplicateHandlingStrategies().subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.ShowAlert(response.message, ResponseTypeColor.ERROR);
           return;
@@ -322,7 +317,6 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
         this.StrategyOptions = response.data ?? [];
       },
       error: () => {
-        this.MatProgressBar = false;
         this.ShowAlert('Failed to load duplicate handling strategies.', ResponseTypeColor.ERROR);
       }
     });
@@ -345,12 +339,8 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   }
 
   private LoadColumns(datasetUid: string, datasetVersion: number): void {
-    this.MatProgressBar = true;
-
     this.columnSubscription = this.datasetService.GetDetails(datasetUid, datasetVersion).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.ShowAlert(response.message, ResponseTypeColor.ERROR);
           return;
@@ -364,7 +354,6 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
         this.IsColumnListPulledFromDb = true;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.ShowAlert('Failed to load dataset columns.', ResponseTypeColor.ERROR);
       }
     });

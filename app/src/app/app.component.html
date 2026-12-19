@@ -1,1 +1,8 @@
-﻿<router-outlet></router-outlet>
+<router-outlet></router-outlet>
+
+<!-- One page loader for the whole app; shows while any API call is running -->
+@if (loaderService.IsLoading()) {
+<div class="page-loader">
+    <mat-spinner diameter="50"></mat-spinner>
+</div>
+}

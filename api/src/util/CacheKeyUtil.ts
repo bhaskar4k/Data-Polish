@@ -14,3 +14,8 @@ export function GetMissingValueReplacementStrategiesCacheKey(): string {
 export function GetDuplicateHandlingStrategiesCacheKey(): string {
     return "STRATEGIES-DUPLICATE-HANDLING";
 }
+
+/* Returns the cache key of the duplicate keep-order list (which row "Keep by column" keeps). */
+export function GetDuplicateKeepOrdersCacheKey(): string {
+    return "OPTIONS-DUPLICATE-KEEP-ORDER";
+}

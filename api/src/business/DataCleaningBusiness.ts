@@ -19,7 +19,7 @@ import { DatasetBusiness } from "./DatasetBusiness";
 import { BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
 import { RedisCaching } from "../caching/RedisCaching";
-import { GetDuplicateHandlingStrategiesCacheKey, GetMissingValueReplacementStrategiesCacheKey } from "../util/CacheKeyUtil";
+import { GetDuplicateHandlingStrategiesCacheKey, GetDuplicateKeepOrdersCacheKey, GetMissingValueReplacementStrategiesCacheKey } from "../util/CacheKeyUtil";
 import { Logger } from "../log/Logger";
 import { RunPython } from "../python-manager/PythonManager";
 
@@ -86,6 +86,23 @@ export class DataCleaningBusiness {
 
         await DataCleaningBusiness.CacheStrategies(cacheKey, strategies);
         return strategies;
+    }
+
+    /* Returns the active keep orders of "Keep by column" as dropdown items: id is the order enum,
+    text its name, hoverText its description. Served from Redis when cached, otherwise read from T_DROPDOWN and cached. */
+    static async DoGetDuplicateKeepOrders(): Promise<Dropdown[]> {
+        const cacheKey = GetDuplicateKeepOrdersCacheKey();
+
+        // Returns the cached list when there is one
+        const cached = await RedisCaching.GetCachedList<Dropdown>(cacheKey);
+        if (cached) {
+            return cached;
+        }
+
+        const keepOrders = await CommonBusiness.GetDropdownList(DropdownTypeMaster.DuplicateKeepOrder);
+
+        await DataCleaningBusiness.CacheStrategies(cacheKey, keepOrders);
+        return keepOrders;
     }
 
     /* Saves a strategy list in Redis with the default expiry. An empty list isn't saved, so an unseeded list isn't kept,

@@ -30,6 +30,12 @@ export class DataCleaningService {
         );
     }
 
+    GetDuplicateKeepOrders(): Observable<ApiResponseDto> {
+        return this.http.get<ApiResponseDto>(
+            GetBaseURL() + Endpoints.DataCleaning.GetDuplicateKeepOrders
+        );
+    }
+
     GetDuplicateSummary(payload: DuplicateSummaryPayload): Observable<ApiResponseDto> {
         return this.http.post<ApiResponseDto>(
             GetBaseURL() + Endpoints.DataCleaning.GetDuplicateSummary,

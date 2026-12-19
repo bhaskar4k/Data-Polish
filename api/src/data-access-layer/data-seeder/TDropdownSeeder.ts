@@ -1,5 +1,5 @@
 import { ConnectionPool } from "../../data-access-layer/database";
-import { DropdownTypeMaster, DuplicateHandlingStrategy, MissingValueReplacementStrategy } from "../../enum/DropdownEnum";
+import { DropdownTypeMaster, DuplicateHandlingStrategy, DuplicateKeepOrder, MissingValueReplacementStrategy } from "../../enum/DropdownEnum";
 
 // One T_DROPDOWN row; dropdown_enum must be unique across every dropdown type
 interface DropdownSeed {
@@ -113,6 +113,20 @@ const dropdowns: DropdownSeed[] = [
         dropdown_name: "Flag only",
         dropdown_description:
             "Removes nothing. Adds an is_duplicate column marking every row that has a duplicate, so you can review them first.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateKeepOrder,
+        dropdown_enum: DuplicateKeepOrder.Highest,
+        dropdown_name: "Highest value",
+        dropdown_description: "Keeps the row with the largest value, e.g. the latest date.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateKeepOrder,
+        dropdown_enum: DuplicateKeepOrder.Lowest,
+        dropdown_name: "Lowest value",
+        dropdown_description: "Keeps the row with the smallest value, e.g. the earliest date.",
         is_active: 1
     }
 ];

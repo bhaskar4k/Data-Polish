@@ -21,6 +21,11 @@ DataCleaningRouter.get(
     DataCleaningController.GetDuplicateHandlingStrategies
 );
 
+DataCleaningRouter.get(
+    "/GetDuplicateKeepOrders",
+    DataCleaningController.GetDuplicateKeepOrders
+);
+
 DataCleaningRouter.post(
     "/GetDuplicateSummary",
     DataCleaningController.GetDuplicateSummary

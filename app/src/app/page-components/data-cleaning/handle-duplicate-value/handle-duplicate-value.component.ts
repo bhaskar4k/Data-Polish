@@ -49,13 +49,9 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
 
   readonly SampleCountColumn = SampleCountColumn;
 
-  // Which row of each group Keep by column keeps
-  readonly OrderDirectionOptions: Dropdown[] = [
-    { id: 'DESC', text: 'Highest value', hoverText: 'Keeps the row with the largest value, e.g. the latest date.' },
-    { id: 'ASC', text: 'Lowest value', hoverText: 'Keeps the row with the smallest value, e.g. the earliest date.' }
-  ];
-
   MatProgressBar = false;
+
+  OrderDirectionOptions: Dropdown[] = [];
 
   SelectedDataset: DatasetItem | null = null;
   SelectedVersion: Dropdown | null = null;
@@ -74,10 +70,11 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
   StrategyOptions: Dropdown[] = [];
   SelectedStrategy: Dropdown | null = null;
   SelectedOrderColumn: Dropdown | null = null;
-  SelectedOrderDirection: Dropdown | null = this.OrderDirectionOptions[0];
+  SelectedOrderDirection: Dropdown | null = null;
 
   private columnSubscription?: Subscription;
   private strategySubscription?: Subscription;
+  private keepOrderSubscription?: Subscription;
   private summarySubscription?: Subscription;
 
   constructor(
@@ -88,11 +85,13 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.LoadStrategies();
+    this.LoadKeepOrders();
   }
 
   ngOnDestroy(): void {
     this.columnSubscription?.unsubscribe();
     this.strategySubscription?.unsubscribe();
+    this.keepOrderSubscription?.unsubscribe();
     this.summarySubscription?.unsubscribe();
   }
 
@@ -208,6 +207,7 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
     this.ClearColumnState();
     this.datasetSelection?.Reload();
     this.LoadStrategies();
+    this.LoadKeepOrders();
   }
 
   OnPreview(): void {
@@ -251,7 +251,7 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
     this.SampleColumns = [];
     this.SelectedStrategy = null;
     this.SelectedOrderColumn = null;
-    this.SelectedOrderDirection = this.OrderDirectionOptions[0];
+    this.SelectedOrderDirection = this.OrderDirectionOptions[0] ?? null;
   }
 
   private ClearColumnState(): void {
@@ -281,6 +281,22 @@ export class HandleDuplicateValueComponent implements OnInit, OnDestroy {
         this.StrategyOptions = response.data ?? [];
       },
       error: () => this.ShowAlert('Failed to load duplicate handling strategies.', ResponseTypeColor.ERROR)
+    });
+  }
+
+  private LoadKeepOrders(): void {
+    this.keepOrderSubscription?.unsubscribe();
+
+    this.keepOrderSubscription = this.dataCleaningService.GetDuplicateKeepOrders().subscribe({
+      next: response => {
+        if (!response.success) {
+          this.ShowAlert(response.message, ResponseTypeColor.ERROR);
+          return;
+        }
+        this.OrderDirectionOptions = response.data ?? [];
+        this.SelectedOrderDirection = this.SelectedOrderDirection ?? this.OrderDirectionOptions[0] ?? null;
+      },
+      error: () => this.ShowAlert('Failed to load duplicate keep orders.', ResponseTypeColor.ERROR)
     });
   }
 

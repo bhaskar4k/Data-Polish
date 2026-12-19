@@ -1,4 +1,4 @@
-import { Component, Inject, LOCALE_ID, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, Inject, LOCALE_ID, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule, formatDate } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
@@ -15,6 +15,7 @@ import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page
 import { DatasetSelectionComponent } from '../../../page-components-shared/dataset-selection/dataset-selection.component';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
+import { LoaderService } from '../../../services/loader.service';
 
 @Component({
   selector: 'app-history-dataset',
@@ -31,8 +32,6 @@ import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
   styleUrl: './history-dataset.component.css'
 })
 export class HistoryDatasetComponent implements OnInit, OnDestroy {
-  @ViewChild(DatasetSelectionComponent) datasetSelection?: DatasetSelectionComponent;
-
   // The table is inside an @if, so it mounts only after the history loads.
   // These setters bind the paginator and sort as soon as they appear.
   @ViewChild(MatPaginator) set HistoryPaginator(value: MatPaginator | undefined) {
@@ -49,7 +48,12 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   readonly PageSize = 5;
   readonly SearchDebounceMs = 200;
 
-  MatProgressBar = false;
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
+
+  ShowDatasetSelection = true;
   SelectedDataset: DatasetItem | null = null;
   HistoryDataSource = new MatTableDataSource<DatasetHistoryItem>([]);
   IsHistoryPulledFromDb = false;
@@ -64,6 +68,8 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   private downloadSubscription?: Subscription;
 
   constructor(
+    private loaderService: LoaderService,
+    private changeDetectorRef: ChangeDetectorRef,
     private auditService: AuditService,
     private downloadService: DownloadService,
     private dialog: MatDialog,
@@ -166,25 +172,27 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
     }
 
     this.DownloadingHistory = true;
-    this.MatProgressBar = true;
 
     this.downloadSubscription = this.downloadService
       .DownloadDatasetHistory(dataset.datasetUid, `${dataset.fileName} - History.xlsx`)
       .pipe(finalize(() => {
         this.DownloadingHistory = false;
-        this.MatProgressBar = false;
       }))
       .subscribe();
   }
 
-  // Clears the selection and reloads the dataset list.
+  // Clears the selection and re-renders the dataset selection, so it starts over and loads the list again.
   OnRefresh(): void {
     if (this.MatProgressBar) {
       return;
     }
     this.SelectedDataset = null;
     this.ClearHistory();
-    this.datasetSelection?.Reload();
+
+    // Removes the dataset selection now, then adds a new one that loads its list again
+    this.ShowDatasetSelection = false;
+    this.changeDetectorRef.detectChanges();
+    this.ShowDatasetSelection = true;
   }
 
   // Formats a date the same way the table's date pipe shows it, so search matches what is seen.
@@ -208,12 +216,8 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
   }
 
   private LoadHistory(datasetUid: string): void {
-    this.MatProgressBar = true;
-
     this.historySubscription = this.auditService.GetDatasetHistory(datasetUid).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.dialog.open(CustomAlertComponent, {
             data: { text: response.message, type: ResponseTypeColor.ERROR }
@@ -232,7 +236,6 @@ export class HistoryDatasetComponent implements OnInit, OnDestroy {
         this.IsHistoryPulledFromDb = true;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to load dataset history.', type: ResponseTypeColor.ERROR }
         });

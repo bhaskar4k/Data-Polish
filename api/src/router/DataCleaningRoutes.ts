@@ -16,4 +16,24 @@ DataCleaningRouter.post(
     DataCleaningController.HandleMissingValue
 );
 
+DataCleaningRouter.get(
+    "/GetDuplicateHandlingStrategies",
+    DataCleaningController.GetDuplicateHandlingStrategies
+);
+
+DataCleaningRouter.get(
+    "/GetDuplicateKeepOrders",
+    DataCleaningController.GetDuplicateKeepOrders
+);
+
+DataCleaningRouter.post(
+    "/GetDuplicateSummary",
+    DataCleaningController.GetDuplicateSummary
+);
+
+DataCleaningRouter.post(
+    "/HandleDuplicates",
+    DataCleaningController.HandleDuplicates
+);
+
 export default DataCleaningRouter;

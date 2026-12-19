@@ -21,6 +21,7 @@ import { SingleSelectionDropdownComponent } from '../../../page-components-share
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { ResponseTypeColor } from '../../../constants/commonConsts';
 import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
+import { LoaderService } from '../../../services/loader.service';
 
 @Component({
   selector: 'app-handle-missing-value',
@@ -39,7 +40,10 @@ import { DATA_TYPE_LABEL } from '../../../enums/data-type.enum';
 export class HandleMissingValueComponent implements OnInit, OnDestroy {
   @ViewChild(DatasetSelectionComponent) datasetSelection?: DatasetSelectionComponent;
 
-  MatProgressBar = false;
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
 
   IsColumnListPulledFromDb = false;
   IsSearchStrategyPulledFromDb = false;
@@ -63,6 +67,7 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
   private cleanSubscription?: Subscription;
 
   constructor(
+    private loaderService: LoaderService,
     private datasetService: DatasetService,
     private dataCleaningService: DataCleaningService,
     private dialog: MatDialog
@@ -158,13 +163,10 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
       constantValue: this.IsConstantStrategy ? this.ConstantValue : null
     };
 
-    this.MatProgressBar = true;
     this.cleanSubscription?.unsubscribe();
 
     this.cleanSubscription = this.dataCleaningService.HandleMissingValue(payload).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         const dialogRef = this.dialog.open(CustomAlertComponent, {
           data: {
             text: response.message,
@@ -181,7 +183,6 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to queue missing-value handling process.', type: ResponseTypeColor.ERROR }
         });
@@ -283,13 +284,10 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
   }
 
   private LoadStrategies(): void {
-    this.MatProgressBar = true;
     this.strategySubscription?.unsubscribe();
 
     this.strategySubscription = this.dataCleaningService.GetMissingValueReplacementStrategies().subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.dialog.open(CustomAlertComponent, {
             data: { text: response.message, type: ResponseTypeColor.ERROR }
@@ -303,7 +301,6 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
         this.IsSearchStrategyPulledFromDb = true;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to load replacement strategies.', type: ResponseTypeColor.ERROR }
         });
@@ -312,14 +309,11 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
   }
 
   private LoadColumns(datasetUid: string, datasetVersion: number): void {
-    this.MatProgressBar = true;
     this.IsColumnListPulledFromDb = false;
     this.columnSubscription?.unsubscribe();
 
     this.columnSubscription = this.datasetService.GetDetails(datasetUid, datasetVersion).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.dialog.open(CustomAlertComponent, {
             data: { text: response.message, type: ResponseTypeColor.ERROR }
@@ -338,7 +332,6 @@ export class HandleMissingValueComponent implements OnInit, OnDestroy {
         this.IsColumnListPulledFromDb = true;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to load dataset columns.', type: ResponseTypeColor.ERROR }
         });

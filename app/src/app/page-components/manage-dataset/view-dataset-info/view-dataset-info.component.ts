@@ -24,6 +24,7 @@ import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Dropdown } from '../../../models/common.model';
 import { DatasetVersionSelectionComponent } from '../../../page-components-shared/dataset-version-selection/dataset-version-selection.component';
+import { LoaderService } from '../../../services/loader.service';
 
 @Component({
   selector: 'app-view-dataset-info',
@@ -48,7 +49,10 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   Columns: DatasetColumnItem[] = [];
   ColumnDataSource = new MatTableDataSource<DatasetColumnItem>([]);
   ColumnSearchText = '';
-  MatProgressBar = false;
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
   RenamingColumnIds = new Set<number>();
   DeletingColumnIds = new Set<number>();
   Downloading = false;
@@ -76,6 +80,7 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
   @ViewChild(DatasetVersionSelectionComponent) VersionSelection?: DatasetVersionSelectionComponent;
 
   constructor(
+    private loaderService: LoaderService,
     private route: ActivatedRoute,
     private router: Router,
     private datasetService: DatasetService,
@@ -228,11 +233,9 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       { datasetUid: dataset.datasetUid, datasetVersion: Number(this.SelectedVersion?.id), versionLabel: this.SelectedVersion?.text, isProcessed: dataset.isProcessed, fileName: dataset.fileName, extension: dataset.extension },
       () => {
         this.Downloading = true;
-        this.MatProgressBar = true;
       }
     ).pipe(finalize(() => {
       this.Downloading = false;
-      this.MatProgressBar = false;
     })).subscribe();
   }
 
@@ -249,12 +252,10 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
     }
 
     this.Processing = true;
-    this.MatProgressBar = true;
 
     this.datasetService.Process(dataset.datasetUid).subscribe({
       next: response => {
         this.Processing = false;
-        this.MatProgressBar = false;
         this.Load(dataset.datasetUid);
 
         this.dialog.open(CustomAlertComponent, {
@@ -266,7 +267,6 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.Processing = false;
-        this.MatProgressBar = false;
 
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to queue dataset for processing.', type: ResponseTypeColor.ERROR }
@@ -295,12 +295,10 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       }
 
       this.Renaming = true;
-      this.MatProgressBar = true;
 
       this.datasetService.UpdateName(dataset.datasetUid, result.newName).subscribe({
         next: response => {
           this.Renaming = false;
-          this.MatProgressBar = false;
           this.Load(dataset.datasetUid);
 
           this.dialog.open(CustomAlertComponent, {
@@ -312,7 +310,6 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.Renaming = false;
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to rename dataset.', type: ResponseTypeColor.ERROR }
@@ -351,12 +348,10 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       }
 
       this.DeletingColumnIds.add(column.id);
-      this.MatProgressBar = true;
 
       this.datasetService.DeleteColumn(datasetUid, Number(this.SelectedVersion?.id), column.id).subscribe({
         next: response => {
           this.DeletingColumnIds.delete(column.id);
-          this.MatProgressBar = false;
 
           // Re-pulls the version list so the new version shows up and gets selected
           if (response.success) {
@@ -372,7 +367,6 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.DeletingColumnIds.delete(column.id);
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to delete column.', type: ResponseTypeColor.ERROR }
@@ -403,12 +397,10 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       }
 
       this.RenamingColumnIds.add(column.id);
-      this.MatProgressBar = true;
 
       this.datasetService.UpdateColumnName(datasetUid, Number(this.SelectedVersion?.id), column.id, result.newName).subscribe({
         next: response => {
           this.RenamingColumnIds.delete(column.id);
-          this.MatProgressBar = false;
 
           // Re-pulls the version list so the new version shows up and gets selected
           if (response.success) {
@@ -424,7 +416,6 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.RenamingColumnIds.delete(column.id);
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to rename column.', type: ResponseTypeColor.ERROR }
@@ -440,14 +431,11 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.MatProgressBar = true;
 
     this.detailSubscription?.unsubscribe();
 
     this.detailSubscription = this.datasetService.GetDetails(datasetUid, Number(this.SelectedVersion.id)).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.Dataset = null;
           this.Columns = [];
@@ -463,7 +451,6 @@ export class ViewDatasetInfoComponent implements OnInit, OnDestroy {
         this.ColumnDataSource.data = this.Columns;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.Dataset = null;
         this.Columns = [];
         this.ColumnDataSource.data = [];

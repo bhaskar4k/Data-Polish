@@ -15,6 +15,7 @@ import { FormatDuration } from '../../../common/CommonUtil';
 import { CustomAlertComponent } from '../../../page-components-shared/custom-alert/custom-alert.component';
 import { CustomDialogComponent, CustomDialogData } from '../../../page-components-shared/custom-dialog/custom-dialog.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
+import { LoaderService } from '../../../services/loader.service';
 
 @Component({
   selector: 'app-view-deleted-dataset-grid',
@@ -82,13 +83,17 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
   PageIndex = 0;
   PageSize = 5;
   SearchText = '';
-  MatProgressBar = false;
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
 
   private search$ = new Subject<string>();
   private searchSubscription?: Subscription;
   private loadSubscription?: Subscription;
 
   constructor(
+    private loaderService: LoaderService,
     private datasetService: DatasetService,
     private dialog: MatDialog
   ) { }
@@ -157,12 +162,10 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
       }
 
       this.RestoringUids.add(row.datasetUid);
-      this.MatProgressBar = true;
 
       this.datasetService.Restore(row.datasetUid).subscribe({
         next: response => {
           this.RestoringUids.delete(row.datasetUid);
-          this.MatProgressBar = false;
           this.Load();
 
           this.dialog.open(CustomAlertComponent, {
@@ -174,7 +177,6 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.RestoringUids.delete(row.datasetUid);
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to restore dataset.', type: ResponseTypeColor.ERROR }
@@ -185,14 +187,10 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
   }
 
   private Load(): void {
-    this.MatProgressBar = true;
-
     this.loadSubscription?.unsubscribe();
 
     this.loadSubscription = this.datasetService.GetDeleted(this.PageIndex + 1, this.PageSize, this.SearchText).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.dialog.open(CustomAlertComponent, { data: { text: response.message, type: ResponseTypeColor.ERROR } });
           return;
@@ -202,7 +200,6 @@ export class ViewDeletedDatasetGridComponent implements OnInit, OnDestroy {
         this.Total = response.data.total;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, { data: { text: 'Failed to load deleted datasets.', type: ResponseTypeColor.ERROR } });
       }
     });

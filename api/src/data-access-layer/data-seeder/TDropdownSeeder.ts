@@ -1,5 +1,5 @@
 import { ConnectionPool } from "../../data-access-layer/database";
-import { DropdownTypeMaster, MissingValueReplacementStrategy } from "../../enum/DropdownEnum";
+import { DropdownTypeMaster, DuplicateHandlingStrategy, DuplicateKeepOrder, MissingValueReplacementStrategy } from "../../enum/DropdownEnum";
 
 // One T_DROPDOWN row; dropdown_enum must be unique across every dropdown type
 interface DropdownSeed {
@@ -73,6 +73,60 @@ const dropdowns: DropdownSeed[] = [
         dropdown_name: "Backward fill",
         dropdown_description:
             "Propagates the next non-null value backward over nulls. Row order matters; trailing nulls are left unchanged.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateHandling,
+        dropdown_enum: DuplicateHandlingStrategy.KeepFirst,
+        dropdown_name: "Keep first",
+        dropdown_description:
+            "Keeps the first row of each group of duplicates and removes the rest. Row order decides which one stays.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateHandling,
+        dropdown_enum: DuplicateHandlingStrategy.KeepLast,
+        dropdown_name: "Keep last",
+        dropdown_description:
+            "Keeps the last row of each group of duplicates and removes the rest. Row order decides which one stays.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateHandling,
+        dropdown_enum: DuplicateHandlingStrategy.RemoveAll,
+        dropdown_name: "Remove all duplicates",
+        dropdown_description:
+            "Removes every row that has a duplicate, including the first one, so only rows that were already unique stay.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateHandling,
+        dropdown_enum: DuplicateHandlingStrategy.KeepByColumn,
+        dropdown_name: "Keep by column",
+        dropdown_description:
+            "Keeps one row of each group chosen by another column, e.g. the newest date or the highest value, and removes the rest.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateHandling,
+        dropdown_enum: DuplicateHandlingStrategy.FlagOnly,
+        dropdown_name: "Flag only",
+        dropdown_description:
+            "Removes nothing. Adds an is_duplicate column marking every row that has a duplicate, so you can review them first.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateKeepOrder,
+        dropdown_enum: DuplicateKeepOrder.Highest,
+        dropdown_name: "Highest value",
+        dropdown_description: "Keeps the row with the largest value, e.g. the latest date.",
+        is_active: 1
+    },
+    {
+        dropdown_type: DropdownTypeMaster.DuplicateKeepOrder,
+        dropdown_enum: DuplicateKeepOrder.Lowest,
+        dropdown_name: "Lowest value",
+        dropdown_description: "Keeps the row with the smallest value, e.g. the earliest date.",
         is_active: 1
     }
 ];

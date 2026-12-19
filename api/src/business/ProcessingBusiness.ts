@@ -1,11 +1,11 @@
 import { ResultSetHeader } from "mysql2";
 import { ConnectionPool } from "../data-access-layer/database";
-import { DatasetProcessingPayload, QueueStatus } from "../entity/ProcessingEntity";
-import { MissingValueHandlingQueuePayload } from "../entity/DataCleaningEntity";
+import { DatasetProcessingPayload, QueueStatus, VersionRowCountRow } from "../entity/ProcessingEntity";
+import { DuplicateHandlingQueuePayload, MissingValueHandlingQueuePayload } from "../entity/DataCleaningEntity";
 import { DatasetRowForProcessing, DatafileMetadata, ColumnLookupRow } from "../entity/DatasetEntity";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
 import { DatasetActionType } from "../enum/DatasetActionType";
-import { DropdownTypeMaster } from "../enum/DropdownEnum";
+import { DropdownTypeMaster, DuplicateHandlingStrategy } from "../enum/DropdownEnum";
 import { Status, TrueFalse } from "../enum/CommonEnum";
 import { RunPython } from "../python-manager/PythonManager";
 import { BuildRawFilePath, BuildIngestVersionedFilePath, GenerateDatasetVersionLabel } from "../util/DatasetUtil";
@@ -687,8 +687,7 @@ export class ProcessingBusiness {
             const sourceLabel = GenerateDatasetVersionLabel(SourceDatasetVersion);
 
             // Reads the strategy's display name; falls back to its enum
-            const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.MissingValueReplacement);
-            const strategyName = strategies.find((Strategy) => Strategy.id === StrategyEnum)?.text ?? StrategyEnum;
+            const strategyName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.MissingValueReplacement, StrategyEnum) ?? StrategyEnum;
             const constantDetail = ConstantValue !== null ? ` (value: "${ConstantValue}")` : "";
             const strategyDetail = `[${strategyName}]${constantDetail}`;
             fillDetail = `Filling missing values of column [${columnName}] with ${strategyDetail}`;
@@ -758,6 +757,175 @@ export class ProcessingBusiness {
                 );
             }
             await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} missing value handling failed.`, error, userId);
+        }
+    }
+
+
+    /* Processes a duplicate handling: writes the source version's parquet with the duplicates handled by the chosen strategy
+    to the new version's path, reads its metadata and saves the results.
+    On any error the new version is deleted. */
+    static async ProcessDuplicateHandling(Payload: DuplicateHandlingQueuePayload): Promise<void> {
+        const DatasetId = Number(Payload?.datasetId);
+        const DatasetVersion = Number(Payload?.datasetVersion);
+        const SourceDatasetVersion = Number(Payload?.sourceDatasetVersion);
+        const StrategyEnum = String(Payload?.strategyEnum ?? "");
+        const KeyColumns = Array.isArray(Payload?.keyColumns) ? Payload.keyColumns.map(String) : [];
+        const OrderByColumn = Payload?.orderByColumn ?? null;
+        const KeepOrderEnum = Payload?.keepOrderEnum ?? null;
+        const IgnoreCase = Payload?.ignoreCase === true;
+        const TrimSpaces = Payload?.trimSpaces === true;
+        const IsFlagOnly = StrategyEnum === DuplicateHandlingStrategy.FlagOnly;
+        const MatchedOn = KeyColumns.length > 0 ? `on [${KeyColumns.join(", ")}]` : "on all columns";
+        let datasetVersionId: number | null = null;
+        let userId: number | null = null;
+        let versionLabel = "";
+        // Describes the job in history messages; uses the strategy enum until its name is read
+        let handleDetail = `${IsFlagOnly ? "Flagging" : "Removing"} duplicates ${MatchedOn} with [${StrategyEnum}]`;
+
+        try {
+            await Logger.Info(`ProcessDuplicateHandling: started for dataset ${DatasetId} version ${DatasetVersion}.`);
+
+            if (!Number.isFinite(DatasetId) || DatasetId <= 0 || !Number.isInteger(DatasetVersion) || DatasetVersion <= 0) {
+                await Logger.Error(`Invalid dataset id ${DatasetId} or version ${DatasetVersion} passed to ProcessDuplicateHandling.`);
+                return;
+            }
+
+            const pool = await ConnectionPool;
+
+            // Loads the dataset row
+            const [rows] = await pool.query<DatasetRowForProcessing[]>(
+                `SELECT id, dataset_uid, extension, created_by FROM T_DATASET WHERE id = ? LIMIT 1`,
+                [DatasetId]
+            );
+
+            if (rows.length === 0) {
+                await Logger.Error(`Dataset ${DatasetId} not found while handling duplicates.`);
+                return;
+            }
+
+            const dataset = rows[0];
+            userId = Number(dataset.created_by);
+
+            // Loads the new version, which DoHandleDuplicates created
+            const datasetVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, DatasetVersion, userId, Status.Active);
+
+            if (typeof datasetVersion === "string") {
+                await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} can't have duplicates handled: ${datasetVersion}`, undefined, userId);
+                return;
+            }
+
+            datasetVersionId = Number(datasetVersion.id);
+            versionLabel = GenerateDatasetVersionLabel(DatasetVersion);
+
+            // Loads the source version the cleaning is based on
+            const sourceVersion = await CommonBusiness.ResolveDatasetVersionOwnership(DatasetId, SourceDatasetVersion, userId, Status.Active);
+
+            if (typeof sourceVersion === "string") {
+                throw new Error(`Source version ${SourceDatasetVersion} of dataset ${DatasetId}: ${sourceVersion}`);
+            }
+
+            // Reads the source version's row count, to tell how many rows were removed
+            const [rowCountRows] = await pool.query<VersionRowCountRow[]>(
+                `SELECT row_count FROM T_DATASET_VERSION WHERE id = ? LIMIT 1`,
+                [sourceVersion.id]
+            );
+            const sourceRowCount = rowCountRows.length > 0 && rowCountRows[0].row_count !== null ? Number(rowCountRows[0].row_count) : null;
+
+            const sourceLabel = GenerateDatasetVersionLabel(SourceDatasetVersion);
+
+            // Reads the strategy's and keep order's display names; falls back to their enums
+            const strategyName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateHandling, StrategyEnum) ?? StrategyEnum;
+
+            let keepDetail = "";
+            if (StrategyEnum === DuplicateHandlingStrategy.KeepByColumn) {
+                const keepOrderName = await CommonBusiness.GetActiveDropdownName(DropdownTypeMaster.DuplicateKeepOrder, KeepOrderEnum) ?? KeepOrderEnum;
+                keepDetail = ` by [${OrderByColumn}] (${keepOrderName})`;
+            }
+
+            const options = [IgnoreCase ? "ignoring case" : "", TrimSpaces ? "trimming spaces" : ""].filter(Boolean).join(", ");
+            const strategyDetail = `[${strategyName}]${keepDetail}${options ? ` (${options})` : ""}`;
+            handleDetail = `${IsFlagOnly ? "Flagging" : "Removing"} duplicates ${MatchedOn} with ${strategyDetail}`;
+
+            await ProcessingBusiness.MarkDatasetProcessingStarted(
+                DatasetId,
+                datasetVersionId,
+                `${handleDetail} in ${versionLabel} (from ${sourceLabel}) has started.`
+            );
+
+            const sourcePath = BuildIngestVersionedFilePath(dataset.dataset_uid, SourceDatasetVersion);
+            const targetPath = BuildIngestVersionedFilePath(dataset.dataset_uid, DatasetVersion);
+
+            await Logger.Info(`ProcessDuplicateHandling: handling duplicates ${MatchedOn} with ${StrategyEnum} from ${sourcePath} into ${targetPath}.`, userId);
+
+            // Handles the duplicates and saves the result as the new version's parquet
+            const handleResponse = await RunPython<boolean>(
+                "HandleDuplicates",
+                {
+                    FilePath: sourcePath,
+                    SaveFilePath: targetPath,
+                    Strategy: StrategyEnum,
+                    KeyColumns,
+                    OrderByColumn,
+                    OrderDirection: KeepOrderEnum,
+                    IgnoreCase,
+                    TrimSpaces
+                },
+                ProcessingTimeoutMs
+            );
+
+            if (!handleResponse.success) {
+                throw new Error(`Python returned error (HandleDuplicates): ${handleResponse.message}`);
+            }
+
+            // Reads column metadata from the new parquet
+            const metadataResponse = await RunPython<DatafileMetadata>(
+                "GetFileMetadata",
+                { FilePath: targetPath },
+                ProcessingTimeoutMs
+            );
+
+            if (!metadataResponse.success || metadataResponse.data === null || metadataResponse.data === undefined) {
+                throw new Error(`Python returned error (GetFileMetadata): ${metadataResponse.message}`);
+            }
+
+            // Reads the parquet size (null skips the quota update)
+            const ingestedFileSize = await SafeGetFileSize(targetPath, `Dataset ${DatasetId} version ${DatasetVersion} parquet`);
+
+            await Logger.Info(
+                `ProcessDuplicateHandling: metadata read for dataset ${DatasetId} version ${DatasetVersion} (${metadataResponse.data.rowCount} rows, ${metadataResponse.data.columnInfo.length} columns, ${ingestedFileSize ?? "unknown"} bytes).`,
+                userId
+            );
+
+            // Says how many rows were removed, or that rows were flagged
+            const removedRows = sourceRowCount !== null ? Math.max(0, sourceRowCount - metadataResponse.data.rowCount) : null;
+            const doneDetail = IsFlagOnly
+                ? `Flagged duplicate rows ${MatchedOn} with ${strategyDetail}`
+                : `Removed ${removedRows !== null ? `${removedRows} ` : ""}duplicate row${removedRows === 1 ? "" : "s"} ${MatchedOn} with ${strategyDetail}`;
+
+            await ProcessingBusiness.PersistDatasetProcessingMetadata(
+                DatasetId,
+                datasetVersionId,
+                userId,
+                ingestedFileSize,
+                metadataResponse.data,
+                `${doneDetail} as ${versionLabel} (from ${sourceLabel}).`
+            );
+
+            await Logger.Info(
+                `Dataset ${DatasetId} version ${DatasetVersion} processed with duplicates ${MatchedOn} handled by ${StrategyEnum} (parquet at ${targetPath}).`,
+                userId
+            );
+        } catch (error) {
+            // Deletes the temporary version and its columns, only if it was found
+            if (datasetVersionId !== null) {
+                await ProcessingBusiness.MarkDatasetProcessingFailed(
+                    DatasetId,
+                    datasetVersionId,
+                    `${handleDetail} in ${versionLabel} has failed. Deleting temporarily created ${versionLabel}.`,
+                    true
+                );
+            }
+            await Logger.Error(`Dataset ${DatasetId} version ${DatasetVersion} duplicate handling failed.`, error, userId);
         }
     }
 }

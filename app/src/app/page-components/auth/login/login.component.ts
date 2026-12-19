@@ -36,7 +36,6 @@ export class LoginComponent {
     ]),
   });
 
-  MatProgressBar = false;
 
   constructor(
     private dialog: MatDialog,
@@ -51,7 +50,6 @@ export class LoginComponent {
       return;
     }
 
-    this.MatProgressBar = true;
 
     const Payload = {
       email: this.loginForm.value.email,
@@ -60,8 +58,6 @@ export class LoginComponent {
 
     this.authService.Login(Payload).subscribe({
       next: (response: ApiResponseDto) => {
-        this.MatProgressBar = false;
-
         if (response.success === true && response.statusCode === 200) {
           this.authService.SaveJwtTokenIntoLocalStorage(response.data);
           this.dialog.open(CustomAlertComponent, { data: { text: response.message, type: ResponseTypeColor.SUCCESS } });
@@ -71,7 +67,6 @@ export class LoginComponent {
         }
       },
       error: (err: any) => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, { data: { text: "Failed to login user.", type: ResponseTypeColor.ERROR } });
       }
     });

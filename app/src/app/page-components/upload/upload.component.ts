@@ -23,7 +23,6 @@ export class UploadComponent implements OnDestroy {
   Progress: UploadProgress | null = null;
   Uploading = false;
   Completed = false;
-  MatProgressBar = false;
   IsDragging = false;
 
   private subscription?: Subscription;
@@ -63,17 +62,13 @@ export class UploadComponent implements OnDestroy {
     this.Completed = false;
     this.Progress = null;
 
-    // The spinner covers only the start-up (initiating the upload session); once progress flows, the
-    // progress bar takes over and stays usable (it has the Cancel button).
-    this.MatProgressBar = true;
-
+    // The page loader covers starting and completing the upload session; the chunks skip it,
+    // so the progress bar stays usable (it has the Cancel button).
     this.subscription = this.uploadService.Upload(this.SelectedFile).subscribe({
       next: progress => {
-        this.MatProgressBar = false;
         this.Progress = progress;
       },
       error: error => {
-        this.MatProgressBar = false;
         this.Uploading = false;
         this.dialog.open(CustomAlertComponent, { data: { text: error?.message ?? 'Upload failed.', type: ResponseTypeColor.ERROR } });
       },
@@ -87,7 +82,6 @@ export class UploadComponent implements OnDestroy {
 
   CancelUpload(): void {
     this.subscription?.unsubscribe();
-    this.MatProgressBar = false;
     this.Uploading = false;
     this.Progress = null;
   }

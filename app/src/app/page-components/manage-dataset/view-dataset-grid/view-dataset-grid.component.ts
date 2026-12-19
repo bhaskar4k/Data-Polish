@@ -19,6 +19,7 @@ import { EditDatasetNameComponent, EditDatasetNameDialogData, EditDatasetNameDia
 import { PreviewDatasetComponent, PreviewDatasetDialogData } from '../../../page-components-shared/preview-dataset/preview-dataset.component';
 import { DateFormat, ResponseTypeColor } from '../../../constants/commonConsts';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { LoaderService } from '../../../services/loader.service';
 
 @Component({
   selector: 'app-view-dataset-grid',
@@ -74,13 +75,17 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   PageIndex = 0;
   PageSize = 5;
   SearchText = '';
-  MatProgressBar = false;
+  // True while any API call is running (shared page loader)
+  get MatProgressBar(): boolean {
+    return this.loaderService.IsLoading();
+  }
 
   private search$ = new Subject<string>();
   private searchSubscription?: Subscription;
   private loadSubscription?: Subscription;
 
   constructor(
+    private loaderService: LoaderService,
     private datasetService: DatasetService,
     private downloadService: DownloadService,
     private dialog: MatDialog,
@@ -179,11 +184,9 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
       { datasetUid: row.datasetUid, datasetVersion: version.version, versionLabel: version.versionLabel, isProcessed: version.isProcessed, fileName: row.fileName, extension: row.extension },
       () => {
         this.DownloadingVersionKeys.add(downloadKey);
-        this.MatProgressBar = true;
       }
     ).pipe(finalize(() => {
       this.DownloadingVersionKeys.delete(downloadKey);
-      this.MatProgressBar = false;
     })).subscribe();
   }
 
@@ -221,12 +224,10 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
       }
 
       this.RenamingUids.add(row.datasetUid);
-      this.MatProgressBar = true;
 
       this.datasetService.UpdateName(row.datasetUid, result.newName).subscribe({
         next: response => {
           this.RenamingUids.delete(row.datasetUid);
-          this.MatProgressBar = false;
           this.Load();
 
           this.dialog.open(CustomAlertComponent, {
@@ -238,7 +239,6 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.RenamingUids.delete(row.datasetUid);
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to rename dataset.', type: ResponseTypeColor.ERROR }
@@ -273,12 +273,10 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
       }
 
       this.DeletingUids.add(datasetUid);
-      this.MatProgressBar = true;
 
       this.datasetService.Delete(datasetUid).subscribe({
         next: response => {
           this.DeletingUids.delete(datasetUid);
-          this.MatProgressBar = false;
           this.Load();
 
           this.dialog.open(CustomAlertComponent, {
@@ -290,7 +288,6 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.DeletingUids.delete(datasetUid);
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to delete dataset.', type: ResponseTypeColor.ERROR }
@@ -328,12 +325,10 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
       }
 
       this.DeletingVersionKeys.add(deletingKey);
-      this.MatProgressBar = true;
 
       this.datasetService.DeleteVersion(row.datasetUid, version.version).subscribe({
         next: response => {
           this.DeletingVersionKeys.delete(deletingKey);
-          this.MatProgressBar = false;
           this.Load();
 
           this.dialog.open(CustomAlertComponent, {
@@ -345,7 +340,6 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         },
         error: () => {
           this.DeletingVersionKeys.delete(deletingKey);
-          this.MatProgressBar = false;
 
           this.dialog.open(CustomAlertComponent, {
             data: { text: 'Failed to delete dataset version.', type: ResponseTypeColor.ERROR }
@@ -361,12 +355,10 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
     }
 
     this.ProcessingUids.add(datasetUid);
-    this.MatProgressBar = true;
 
     this.datasetService.Process(datasetUid).subscribe({
       next: response => {
         this.ProcessingUids.delete(datasetUid);
-        this.MatProgressBar = false;
         this.Load();
 
         this.dialog.open(CustomAlertComponent, {
@@ -378,7 +370,6 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.ProcessingUids.delete(datasetUid);
-        this.MatProgressBar = false;
 
         this.dialog.open(CustomAlertComponent, {
           data: { text: 'Failed to queue dataset for processing.', type: ResponseTypeColor.ERROR }
@@ -388,15 +379,11 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
   }
 
   private Load(): void {
-    this.MatProgressBar = true;
-
     // A newer request supersedes one still in flight, so a slow response can't overwrite fresher results.
     this.loadSubscription?.unsubscribe();
 
     this.loadSubscription = this.datasetService.GetAll(this.PageIndex + 1, this.PageSize, this.SearchText).subscribe({
       next: response => {
-        this.MatProgressBar = false;
-
         if (!response.success) {
           this.dialog.open(CustomAlertComponent, { data: { text: response.message, type: ResponseTypeColor.ERROR } });
           return;
@@ -410,7 +397,6 @@ export class ViewDatasetGridComponent implements OnInit, OnDestroy {
         this.Total = response.data.total;
       },
       error: () => {
-        this.MatProgressBar = false;
         this.dialog.open(CustomAlertComponent, { data: { text: 'Failed to load datasets.', type: ResponseTypeColor.ERROR } });
       }
     });

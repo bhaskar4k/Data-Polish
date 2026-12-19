@@ -1,7 +1,3 @@
-<div class="page-loader" *ngIf="Loading && !HasLoadedOnce">
-    <mat-spinner diameter="50"></mat-spinner>
-</div>
-
 <div class="card shadow-sm m-3 p-3">
     <div class="processing-header">
         <div>
@@ -23,8 +19,8 @@
             </button>
 
             <button type="button" class="processing-icon-button" matTooltip="Refresh now" matTooltipPosition="above"
-                [disabled]="Loading" (click)="OnRefresh()">
-                <i class="bi bi-arrow-clockwise" [class.spin]="Loading"></i>
+                [disabled]="MatProgressBar" (click)="OnRefresh()">
+                <i class="bi bi-arrow-clockwise" [class.spin]="MatProgressBar"></i>
             </button>
         </div>
     </div>

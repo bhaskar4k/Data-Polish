@@ -24,6 +24,7 @@ Required .env keys
   RABBITMQ_HOST / PORT / USER / PASSWORD / VHOST
   RABBITMQ_DATASET_PROCESSING_QUEUE_NAME     default DATASET_PROCESSING
   RABBITMQ_MISSING_VALUE_HANDLING_QUEUE_NAME default MISSING_VALUE_HANDLING
+  RABBITMQ_DUPLICATE_HANDLING_QUEUE_NAME     default DUPLICATE_HANDLING
   RAW_UPLOAD_PATH, INGEST_UPLOAD_PATH
   UPLOAD_FILE_NAME                default UploadedFile
   PYTHON_EXECUTABLE               default "python"
@@ -31,6 +32,7 @@ Required .env keys
   DATASET_PROCESSING_TIMEOUT_MS   default 1800000
   DATASET_PROCESSING_MAX_PARALLEL default 5
   MISSING_VALUE_HANDLING_MAX_PARALLEL default 5
+  DUPLICATE_HANDLING_MAX_PARALLEL default 5
   JOB_HTTP_HOST                   default 127.0.0.1  (bind address for /queue-status)
   JOB_HTTP_PORT                   default 3100       (port the API proxies for queue status)
 

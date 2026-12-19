@@ -3,6 +3,7 @@ import { HttpClient, HttpEventType } from '@angular/common/http';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { Endpoints, GetBaseURL } from '../endpoints/endpoint';
 import { ApiResponseDto } from '../models/dto.model';
+import { SkipPageLoaderContext } from '../middleware/LoaderInterceptor';
 
 export const SupportedUploadExtensions = ['.xlsx', '.xls', '.csv', '.parquet'];
 
@@ -142,6 +143,8 @@ export class UploadService {
                 {
                     params: { index },
                     headers: { 'Content-Type': 'application/octet-stream' },
+                    // The upload's own progress bar (with Cancel) shows the chunks, not the page loader
+                    context: SkipPageLoaderContext(),
                     observe: 'events',
                     reportProgress: true
                 }

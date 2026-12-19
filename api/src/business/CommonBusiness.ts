@@ -184,4 +184,23 @@ export class CommonBusiness {
             return item;
         });
     }
+
+    /* Returns the name of an active T_DROPDOWN value of the given type, or null if there is none. */
+    static async GetActiveDropdownName(DropdownType: DropdownTypeMaster, DropdownEnum: string | null): Promise<string | null> {
+        if (!DropdownEnum) {
+            return null;
+        }
+
+        const pool = await ConnectionPool;
+
+        const [rows] = await pool.query<DropdownRow[]>(
+            `SELECT dropdown_name
+             FROM T_DROPDOWN
+             WHERE dropdown_type = ? AND dropdown_enum = ? AND is_active = ?
+             LIMIT 1`,
+            [DropdownType, DropdownEnum, Status.Active]
+        );
+
+        return rows.length > 0 ? rows[0].dropdown_name : null;
+    }
 }

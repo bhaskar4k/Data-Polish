@@ -9,6 +9,7 @@ import { UserProfileDetails } from '../../models/user-profile.model';
 import { CustomAlertComponent } from '../../page-components-shared/custom-alert/custom-alert.component';
 import { DateFormat, ResponseTypeColor } from '../../constants/commonConsts';
 import { ChangePasswordComponent, ChangePasswordDialogResult } from '../auth/change-password/change-password.component';
+import { LoaderService } from '../../services/loader.service';
 
 @Component({
     selector: 'app-my-profile',
@@ -24,11 +25,15 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     readonly DateFormat = DateFormat;
 
     Profile: UserProfileDetails | null = null;
-    MatProgressBar = false;
+    // True while any API call is running (shared page loader)
+    get MatProgressBar(): boolean {
+        return this.loaderService.IsLoading();
+    }
 
     private profileSubscription?: Subscription;
 
     constructor(
+        private loaderService: LoaderService,
         private userProfileService: UserProfileService,
         private dialog: MatDialog,
     ) { }
@@ -93,13 +98,10 @@ export class MyProfileComponent implements OnInit, OnDestroy {
     }
 
     private Load(): void {
-        this.MatProgressBar = true;
         this.profileSubscription?.unsubscribe();
 
         this.profileSubscription = this.userProfileService.GetDetails().subscribe({
             next: response => {
-                this.MatProgressBar = false;
-
                 if (!response.success) {
                     this.Profile = null;
                     this.dialog.open(CustomAlertComponent, {
@@ -111,7 +113,6 @@ export class MyProfileComponent implements OnInit, OnDestroy {
                 this.Profile = response.data as UserProfileDetails;
             },
             error: () => {
-                this.MatProgressBar = false;
                 this.Profile = null;
                 this.dialog.open(CustomAlertComponent, {
                     data: { text: 'Failed to load your profile.', type: ResponseTypeColor.ERROR }

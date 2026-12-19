@@ -28,7 +28,6 @@ export interface MissingValueHandlingQueuePayload {
     constantValue: string | null;
 }
 
-// What the client sends to count a version's duplicates; empty keyColumnIds means every column
 export interface DuplicateSummaryRequest {
     datasetUid: string;
     datasetVersion: number;
@@ -37,13 +36,11 @@ export interface DuplicateSummaryRequest {
     trimSpaces: boolean;
 }
 
-// One of the largest duplicate groups: its key values and how many rows share them
 export interface DuplicateSampleGroup {
     values: Record<string, unknown>;
     count: number;
 }
 
-// What Python's GetDuplicateSummary returns, sent to the client as is
 export interface DuplicateSummaryResult {
     totalRows: number;
     duplicateRows: number;
@@ -54,7 +51,30 @@ export interface DuplicateSummaryResult {
     sampleGroups: DuplicateSampleGroup[];
 }
 
-// One column name of a dataset version
+export interface HandleDuplicatesRequest {
+    datasetUid: string;
+    datasetVersion: number;
+    strategyEnum: string;
+    keyColumnIds: number[];
+    orderByColumnId: number | null;
+    keepOrderEnum: string | null;
+    ignoreCase: boolean;
+    trimSpaces: boolean;
+}
+
+export interface DuplicateHandlingQueuePayload {
+    datasetId: number;
+    datasetUid: string;
+    datasetVersion: number;
+    sourceDatasetVersion: number;
+    strategyEnum: string;
+    keyColumns: string[];
+    orderByColumn: string | null;
+    keepOrderEnum: string | null;
+    ignoreCase: boolean;
+    trimSpaces: boolean;
+}
+
 export interface ColumnNameRow extends RowDataPacket {
     id: number;
     column_name: string;

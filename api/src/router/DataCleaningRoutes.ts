@@ -31,4 +31,9 @@ DataCleaningRouter.post(
     DataCleaningController.GetDuplicateSummary
 );
 
+DataCleaningRouter.post(
+    "/HandleDuplicates",
+    DataCleaningController.HandleDuplicates
+);
+
 export default DataCleaningRouter;

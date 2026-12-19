@@ -4,7 +4,7 @@ import { SuccessDto } from "../dto/SuccessDto";
 import { ErrorDto } from "../dto/ErrorDto";
 import { HttpStatusCode } from "../enum/HttpStatusCode";
 import { Logger } from "../log/Logger";
-import { DuplicateSummaryRequest, HandleMissingValueRequest } from "../entity/DataCleaningEntity";
+import { DuplicateSummaryRequest, HandleDuplicatesRequest, HandleMissingValueRequest } from "../entity/DataCleaningEntity";
 
 export class DataCleaningController {
     /* Returns the available missing-value replacement strategies. */
@@ -92,6 +92,43 @@ export class DataCleaningController {
 
             res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
                 new ErrorDto(null, "An unexpected error occurred while queuing missing-value handling process.", HttpStatusCode.INTERNAL_SERVER_ERROR)
+            );
+        }
+    }
+
+    /* Queues a duplicate handling job for a dataset version; the result becomes the next version. */
+    static async HandleDuplicates(req: Request, res: Response): Promise<void> {
+        try {
+            await Logger.Info("HandleDuplicates -> Called", req.UserData?.id);
+
+            const orderByColumnId = req.body?.orderByColumnId;
+
+            const payload: HandleDuplicatesRequest = {
+                datasetUid: String(req.body?.datasetUid ?? "").trim(),
+                datasetVersion: Number(req.body?.datasetVersion),
+                strategyEnum: String(req.body?.strategyEnum ?? "").trim(),
+                keyColumnIds: Array.isArray(req.body?.keyColumnIds) ? req.body.keyColumnIds.map(Number) : [],
+                orderByColumnId: orderByColumnId === null || orderByColumnId === undefined ? null : Number(orderByColumnId),
+                keepOrderEnum: req.body?.keepOrderEnum ? String(req.body.keepOrderEnum).trim() : null,
+                ignoreCase: req.body?.ignoreCase === true,
+                trimSpaces: req.body?.trimSpaces === true
+            };
+
+            const error = await DataCleaningBusiness.DoHandleDuplicates(Number(req.UserData!.id), payload);
+
+            if (error) {
+                res.status(HttpStatusCode.OK).json(new ErrorDto(false, error, HttpStatusCode.BAD_REQUEST));
+                return;
+            }
+
+            res.status(HttpStatusCode.OK).json(
+                new SuccessDto(true, "Duplicate handling process has been successfully queued.", HttpStatusCode.OK)
+            );
+        } catch (error) {
+            await Logger.Error("HandleDuplicates Error", error, req.UserData?.id);
+
+            res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
+                new ErrorDto(null, "An unexpected error occurred while queuing duplicate handling process.", HttpStatusCode.INTERNAL_SERVER_ERROR)
             );
         }
     }

@@ -5,7 +5,7 @@ import {
     MissingValueHandlingQueuePayload,
     ColumnByIdRow
 } from "../entity/DataCleaningEntity";
-import { DropdownRow } from "../entity/CommonEntity";
+import { Dropdown, DropdownRow } from "../entity/CommonEntity";
 import { DataType, NUMERIC_TYPES, ORDERED_TYPES, ANY_SCALAR_TYPES } from "../enum/DataType";
 import { DropdownTypeMaster, MissingValueReplacementStrategy } from "../enum/DropdownEnum";
 import { DatasetProcessingStatus } from "../enum/DatasetProcessingStatus";
@@ -15,6 +15,9 @@ import { CommonBusiness } from "./CommonBusiness";
 import { DatasetBusiness } from "./DatasetBusiness";
 import { GenerateDatasetVersionLabel } from "../util/DatasetUtil";
 import { GetRabbitMqChannel } from "../config/RabbitMqConfig";
+import { RedisCaching } from "../caching/RedisCaching";
+import { GetDuplicateHandlingStrategiesCacheKey, GetMissingValueReplacementStrategiesCacheKey } from "../util/CacheKeyUtil";
+import { Logger } from "../log/Logger";
 
 const MissingValueHandlingQueue = process.env.RABBITMQ_MISSING_VALUE_HANDLING_QUEUE_NAME || "MISSING_VALUE_HANDLING";
 
@@ -31,13 +34,21 @@ const ALLOWED_DATATYPES_BY_STRATEGY: Record<MissingValueReplacementStrategy, Dat
 };
 
 export class DataCleaningBusiness {
-    /* Returns the active missing-value replacement strategies from T_DROPDOWN,
-    each with the column data types it can be applied to. */
+    /* Returns the active missing-value replacement strategies, each with the column data types it can be applied to.
+    Served from Redis when cached; otherwise read from T_DROPDOWN and cached with the default expiry. */
     static async DoGetMissingValueReplacementStrategies(): Promise<MissingValueReplacementStrategyItem[]> {
+        const cacheKey = GetMissingValueReplacementStrategiesCacheKey();
+
+        // Returns the cached list when there is one
+        const cached = await RedisCaching.GetCachedList<MissingValueReplacementStrategyItem>(cacheKey);
+        if (cached) {
+            return cached;
+        }
+
         const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.MissingValueReplacement);
 
         // Maps each dropdown value to a strategy item; the dropdown id is the strategy enum
-        return strategies.map(strategy => {
+        const items = strategies.map(strategy => {
             const key = String(strategy.id) as MissingValueReplacementStrategy;
             return {
                 replacementStrategyName: strategy.text,
@@ -46,6 +57,40 @@ export class DataCleaningBusiness {
                 allowedDatatypeToBePerformedOn: ALLOWED_DATATYPES_BY_STRATEGY[key] ?? []
             };
         });
+
+        await DataCleaningBusiness.CacheStrategies(cacheKey, items);
+        return items;
+    }
+
+    /* Returns the active duplicate-handling strategies as dropdown items: id is the strategy enum,
+    text its name, hoverText its description. Served from Redis when cached, otherwise read from T_DROPDOWN and cached. */
+    static async DoGetDuplicateHandlingStrategies(): Promise<Dropdown[]> {
+        const cacheKey = GetDuplicateHandlingStrategiesCacheKey();
+
+        // Returns the cached list when there is one
+        const cached = await RedisCaching.GetCachedList<Dropdown>(cacheKey);
+        if (cached) {
+            return cached;
+        }
+
+        const strategies = await CommonBusiness.GetDropdownList(DropdownTypeMaster.DuplicateHandling);
+
+        await DataCleaningBusiness.CacheStrategies(cacheKey, strategies);
+        return strategies;
+    }
+
+    /* Saves a strategy list in Redis with the default expiry. An empty list isn't saved, so an unseeded list isn't kept,
+    and a failed write is only logged: the next call reads the database again. */
+    private static async CacheStrategies(CacheKey: string, Strategies: object[]): Promise<void> {
+        if (Strategies.length === 0) {
+            return;
+        }
+
+        try {
+            await RedisCaching.Add(CacheKey, JSON.stringify(Strategies));
+        } catch (error) {
+            await Logger.Error(`Strategy cache write failed for '${CacheKey}'.`, error);
+        }
     }
 
     /* Handles a column's missing values by creating the next version of the dataset from the given version.

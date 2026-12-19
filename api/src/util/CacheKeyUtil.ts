@@ -4,3 +4,13 @@
 export function GetMenuCacheKey(IsAuthenticated: boolean): string {
     return IsAuthenticated ? "MENU-AUTH" : "MENU-NONAUTH";
 }
+
+/* Returns the cache key of the missing-value replacement strategy list. */
+export function GetMissingValueReplacementStrategiesCacheKey(): string {
+    return "STRATEGIES-MISSING-VALUE-REPLACEMENT";
+}
+
+/* Returns the cache key of the duplicate-handling strategy list. */
+export function GetDuplicateHandlingStrategiesCacheKey(): string {
+    return "STRATEGIES-DUPLICATE-HANDLING";
+}

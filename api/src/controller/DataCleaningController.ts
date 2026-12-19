@@ -26,6 +26,25 @@ export class DataCleaningController {
         }
     }
 
+    /* Returns the available duplicate-handling strategies. */
+    static async GetDuplicateHandlingStrategies(req: Request, res: Response): Promise<void> {
+        try {
+            await Logger.Info("GetDuplicateHandlingStrategies -> Called", req.UserData?.id);
+
+            const strategies = await DataCleaningBusiness.DoGetDuplicateHandlingStrategies();
+
+            res.status(HttpStatusCode.OK).json(
+                new SuccessDto(strategies, "Duplicate handling strategies retrieved successfully.", HttpStatusCode.OK)
+            );
+        } catch (error) {
+            await Logger.Error("GetDuplicateHandlingStrategies Error", error, req.UserData?.id);
+
+            res.status(HttpStatusCode.INTERNAL_SERVER_ERROR).json(
+                new ErrorDto(null, "An unexpected error occurred while fetching duplicate handling strategies.", HttpStatusCode.INTERNAL_SERVER_ERROR)
+            );
+        }
+    }
+
     /* Queues a missing-value handling job for a dataset column. */
     static async HandleMissingValue(req: Request, res: Response): Promise<void> {
         try {

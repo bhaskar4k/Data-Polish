@@ -16,4 +16,9 @@ DataCleaningRouter.post(
     DataCleaningController.HandleMissingValue
 );
 
+DataCleaningRouter.get(
+    "/GetDuplicateHandlingStrategies",
+    DataCleaningController.GetDuplicateHandlingStrategies
+);
+
 export default DataCleaningRouter;

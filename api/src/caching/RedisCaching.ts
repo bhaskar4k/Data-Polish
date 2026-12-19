@@ -31,8 +31,7 @@ export class RedisCaching {
         return await redis.sCard(Key);
     }
 
-    /* Returns the JSON list cached under Key, or null if it's missing, expired or Redis can't be read
-    (the failure is logged, so the caller just loads it from the database). */
+    /* Returns the JSON list cached under Key */
     static async GetCachedList<T>(Key: string): Promise<T[] | null> {
         try {
             const cached = await RedisCaching.Get(Key);
